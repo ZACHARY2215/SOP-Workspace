@@ -1,0 +1,191 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-background: #0F0F0F;
+  --color-surface: #171717;
+  --color-surface-elevated: #1E1E1E;
+  --color-surface-hover: #242424;
+  --color-border: #2A2A2A;
+  --color-foreground: #F5F5F5;
+  --color-muted-foreground: #A1A1AA;
+  --color-primary: #F5F5F5;
+  --color-primary-foreground: #0F0F0F;
+  --color-accent-indigo: #6366F1;
+  --color-ring: #6366F1;
+  --color-destructive: #EF4444;
+}
+
+:root {
+  color-scheme: dark;
+  --background: #0F0F0F;
+  --surface: #171717;
+  --surface-elevated: #1E1E1E;
+  --surface-hover: #242424;
+  --border: #2A2A2A;
+  --foreground: #F5F5F5;
+  --muted-foreground: #A1A1AA;
+  --primary: #F5F5F5;
+  --primary-foreground: #0F0F0F;
+  --accent-indigo: #6366F1;
+  --ring: #6366F1;
+  --destructive: #EF4444;
+  --scrollbar-track: #0F0F0F;
+  --scrollbar-thumb: #3F3F46;
+
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid var(--scrollbar-track);
+  }
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  caret-color: var(--accent-indigo);
+}
+
+::selection {
+  background-color: rgba(99, 102, 241, 0.28);
+  color: #F5F5F5;
+}
+
+input:autofill,
+input:autofill:hover,
+input:autofill:focus,
+textarea:autofill,
+select:autofill {
+  box-shadow:
+    inset 0 0 0 2px rgba(99, 102, 241, 0.45),
+    inset 0 0 0 100vmax #1E1E1E;
+  -webkit-text-fill-color: #F5F5F5;
+  caret-color: #6366F1;
+  border-color: rgba(99, 102, 241, 0.65);
+}
+
+input:autofill:focus-visible,
+textarea:autofill:focus-visible,
+select:autofill:focus-visible {
+  outline: 2px solid #6366F1;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.auto-grow-textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 3.5lh;
+  max-block-size: 18lh;
+}
+
+progress.sop-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  background-color: #242424;
+  height: 6px;
+  width: 100%;
+}
+
+progress.sop-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.sop-progress::-webkit-progress-value {
+  background-color: var(--sop-progress-fill, #6366F1);
+  border-radius: 9999px;
+  transition: inline-size 0.25s ease-out, background-color 0.2s ease-out;
+}
+
+progress.sop-progress::-moz-progress-bar {
+  background-color: var(--sop-progress-fill, #6366F1);
+  border-radius: 9999px;
+}
+
+.team-table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+@container (width < 600px) {
+  .team-table,
+  .team-table thead,
+  .team-table tbody,
+  .team-table tr,
+  .team-table th,
+  .team-table td {
+    display: block;
+  }
+
+  .team-table thead {
+    display: none;
+  }
+
+  .team-table tbody tr {
+    border: 1px solid #2A2A2A;
+    border-radius: 12px;
+    background-color: #1E1E1E;
+    padding: 14px 16px;
+    margin-block-end: 12px;
+  }
+
+  .team-table tbody tr:last-child {
+    margin-block-end: 0;
+  }
+
+  .team-table tbody th,
+  .team-table tbody td {
+    padding: 6px 0;
+    text-align: left;
+  }
+
+  .team-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: #A1A1AA;
+    margin-bottom: 4px;
+  }
+}

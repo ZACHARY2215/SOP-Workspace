@@ -1,0 +1,563 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertCircle, FolderPlus, Loader2, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { saveSopAction } from "@/app/(workspace)/sops/actions";
+import { CreateCategoryDialog } from "@/components/sops/create-category-dialog";
+import {
+  StepBuilderCard,
+  type EditableStep,
+} from "@/components/sops/step-builder-card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { LoadedSop } from "@/lib/sops/queries";
+import { createClient } from "@/lib/supabase/client";
+import type { Category, SopStatus } from "@/lib/types/database";
+import { cn } from "@/lib/utils";
+import {
+  getExtensionForMimeType,
+  saveSopSchema,
+} from "@/lib/validations/sop";
+
+interface SopBuilderProps {
+  categories: { id: string; name: string }[];
+  initialSop?: LoadedSop;
+}
+
+interface ValidationErrors {
+  title?: string;
+  categoryId?: string;
+  stepErrors: Record<string, string>;
+}
+
+function createEmptyStep(): EditableStep {
+  return {
+    id: crypto.randomUUID(),
+    title: "",
+    description: "",
+    imagePath: null,
+    previewUrl: null,
+    pendingFile: null,
+  };
+}
+
+export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
+  const router = useRouter();
+  const isEdit = Boolean(initialSop);
+
+  const [availableCategories, setAvailableCategories] = useState(categories);
+  const [title, setTitle] = useState(initialSop?.title ?? "");
+  const [categoryId, setCategoryId] = useState(initialSop?.category_id ?? "");
+  const [steps, setSteps] = useState<EditableStep[]>(() =>
+    initialSop?.steps.length
+      ? initialSop.steps.map((step) => ({
+          id: step.id,
+          title: step.title,
+          description: step.description,
+          imagePath: step.image_path,
+          previewUrl: step.signed_image_url,
+          pendingFile: null,
+        }))
+      : [createEmptyStep()]
+  );
+
+  const [validationErrors, setValidationErrors] = useState<ValidationErrors>({
+    stepErrors: {},
+  });
+  const [savingStatus, setSavingStatus] = useState<SopStatus | null>(null);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const categorySelectRef = useRef<HTMLSelectElement>(null);
+  const stepTitleRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const lastAddedStepIdRef = useRef<string | null>(null);
+  const objectUrlsRef = useRef<Set<string>>(new Set());
+
+  const initialImagePaths = useMemo(
+    () =>
+      (initialSop?.steps ?? [])
+        .map((step) => step.image_path)
+        .filter((path): path is string => Boolean(path)),
+    [initialSop]
+  );
+
+  useEffect(() => {
+    setAvailableCategories(categories);
+  }, [categories]);
+
+  useEffect(() => {
+    const urls = objectUrlsRef.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lastAddedStepIdRef.current) {
+      const target = stepTitleRefs.current[lastAddedStepIdRef.current];
+      if (target) {
+        target.focus();
+      }
+      lastAddedStepIdRef.current = null;
+    }
+  }, [steps.length]);
+
+  const revokeIfBlobUrl = (url: string | null) => {
+    if (url && url.startsWith("blob:")) {
+      URL.revokeObjectURL(url);
+      objectUrlsRef.current.delete(url);
+    }
+  };
+
+  const handleAddStep = () => {
+    const nextStep = createEmptyStep();
+    lastAddedStepIdRef.current = nextStep.id;
+    setSteps((prev) => [...prev, nextStep]);
+  };
+
+  const handleUpdateStepTitle = (stepId: string, value: string) => {
+    setSteps((prev) =>
+      prev.map((step) =>
+        step.id === stepId ? { ...step, title: value } : step
+      )
+    );
+    if (validationErrors.stepErrors[stepId]) {
+      setValidationErrors((prev) => {
+        const nextStepErrors = { ...prev.stepErrors };
+        delete nextStepErrors[stepId];
+        return { ...prev, stepErrors: nextStepErrors };
+      });
+    }
+  };
+
+  const handleUpdateStepDescription = (stepId: string, value: string) => {
+    setSteps((prev) =>
+      prev.map((step) =>
+        step.id === stepId ? { ...step, description: value } : step
+      )
+    );
+  };
+
+  const handleSelectImage = (stepId: string, file: File) => {
+    const objectUrl = URL.createObjectURL(file);
+    objectUrlsRef.current.add(objectUrl);
+
+    setSteps((prev) =>
+      prev.map((step) => {
+        if (step.id !== stepId) return step;
+        revokeIfBlobUrl(step.previewUrl);
+        return {
+          ...step,
+          previewUrl: objectUrl,
+          pendingFile: file,
+        };
+      })
+    );
+  };
+
+  const handleRemoveImage = (stepId: string) => {
+    setSteps((prev) =>
+      prev.map((step) => {
+        if (step.id !== stepId) return step;
+        revokeIfBlobUrl(step.previewUrl);
+        return {
+          ...step,
+          imagePath: null,
+          previewUrl: null,
+          pendingFile: null,
+        };
+      })
+    );
+  };
+
+  const handleMoveStep = (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= steps.length) return;
+
+    setSteps((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const handleRemoveStep = (stepId: string) => {
+    if (steps.length <= 1) {
+      toast.error("An SOP must include at least one step.");
+      return;
+    }
+
+    setSteps((prev) => {
+      const target = prev.find((step) => step.id === stepId);
+      if (target) revokeIfBlobUrl(target.previewUrl);
+      return prev.filter((step) => step.id !== stepId);
+    });
+  };
+
+  const handleCategoryCreated = (newCategory: Category) => {
+    setAvailableCategories((prev) => {
+      if (prev.some((c) => c.id === newCategory.id)) return prev;
+      return [...prev, { id: newCategory.id, name: newCategory.name }].sort(
+        (a, b) => a.name.localeCompare(b.name)
+      );
+    });
+    setCategoryId(newCategory.id);
+    setValidationErrors((prev) => ({ ...prev, categoryId: undefined }));
+    router.refresh();
+  };
+
+  const handleSave = async (targetStatus: SopStatus) => {
+    const targetSopId = initialSop?.id ?? crypto.randomUUID();
+
+    const preValidation = saveSopSchema.safeParse({
+      sopId: targetSopId,
+      isEdit,
+      title,
+      categoryId,
+      status: targetStatus,
+      steps: steps.map((step) => ({
+        id: step.id,
+        title: step.title,
+        description: step.description,
+        imagePath: step.imagePath,
+      })),
+    });
+
+    if (!preValidation.success) {
+      const nextErrors: ValidationErrors = { stepErrors: {} };
+      for (const issue of preValidation.error.issues) {
+        if (issue.path[0] === "title" && !nextErrors.title) {
+          nextErrors.title = issue.message;
+        } else if (issue.path[0] === "categoryId" && !nextErrors.categoryId) {
+          nextErrors.categoryId = issue.message;
+        } else if (
+          issue.path[0] === "steps" &&
+          typeof issue.path[1] === "number"
+        ) {
+          const step = steps[issue.path[1]];
+          if (step && !nextErrors.stepErrors[step.id]) {
+            nextErrors.stepErrors[step.id] = issue.message;
+          }
+        }
+      }
+
+      setValidationErrors(nextErrors);
+      const firstMessage =
+        preValidation.error.issues[0]?.message ??
+        "Complete the required fields before saving.";
+      toast.error(firstMessage);
+
+      if (nextErrors.title) {
+        titleInputRef.current?.focus();
+      } else if (nextErrors.categoryId) {
+        categorySelectRef.current?.focus();
+      } else {
+        const firstBadStep = steps.find((s) => nextErrors.stepErrors[s.id]);
+        if (firstBadStep) {
+          stepTitleRefs.current[firstBadStep.id]?.focus();
+        }
+      }
+      return;
+    }
+
+    setValidationErrors({ stepErrors: {} });
+    setSavingStatus(targetStatus);
+
+    const supabase = createClient();
+    const newlyUploadedPaths: string[] = [];
+
+    try {
+      const resolvedSteps = [];
+      for (const step of steps) {
+        let finalImagePath = step.imagePath;
+
+        if (step.pendingFile) {
+          const ext = getExtensionForMimeType(step.pendingFile.type);
+          const objectPath = `${targetSopId}/${step.id}.${ext}`;
+
+          const { error: uploadError } = await supabase.storage
+            .from("sop-images")
+            .upload(objectPath, step.pendingFile, {
+              upsert: true,
+              contentType: step.pendingFile.type,
+            });
+
+          if (uploadError) {
+            throw new Error(
+              `Image upload failed for "${step.title.trim() || "step"}": ${uploadError.message}`
+            );
+          }
+
+          if (objectPath !== step.imagePath) {
+            newlyUploadedPaths.push(objectPath);
+          }
+          finalImagePath = objectPath;
+        }
+
+        resolvedSteps.push({
+          id: step.id,
+          title: step.title.trim(),
+          description: step.description.trim(),
+          imagePath: finalImagePath,
+        });
+      }
+
+      const retainedPaths = new Set(
+        resolvedSteps
+          .map((step) => step.imagePath)
+          .filter((path): path is string => Boolean(path))
+      );
+
+      const removedImagePaths = initialImagePaths.filter(
+        (path) => !retainedPaths.has(path)
+      );
+
+      const result = await saveSopAction({
+        sopId: targetSopId,
+        isEdit,
+        title: title.trim(),
+        categoryId,
+        status: targetStatus,
+        steps: resolvedSteps,
+        removedImagePaths,
+      });
+
+      if (result.error || !result.sopId) {
+        if (newlyUploadedPaths.length > 0) {
+          await supabase.storage.from("sop-images").remove(newlyUploadedPaths);
+        }
+        toast.error(result.error ?? "Unable to save SOP.");
+        setSavingStatus(null);
+        return;
+      }
+
+      toast.success(
+        targetStatus === "draft"
+          ? "Draft saved"
+          : isEdit
+            ? "SOP updated"
+            : "SOP published"
+      );
+      router.push(`/sops/${result.sopId}`);
+      router.refresh();
+    } catch (error) {
+      if (newlyUploadedPaths.length > 0) {
+        await supabase.storage.from("sop-images").remove(newlyUploadedPaths);
+      }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to save SOP right now."
+      );
+      setSavingStatus(null);
+    }
+  };
+
+  const isSaving = savingStatus !== null;
+  const cancelHref = initialSop ? `/sops/${initialSop.id}` : "/";
+
+  return (
+    <div className="flex min-h-full flex-col">
+      {/* Sticky Top Bar */}
+      <div className="sticky top-14 z-20 border-b border-[#2A2A2A] bg-[#0F0F0F]/92 px-4 py-3.5 backdrop-blur-md sm:px-8 md:top-0">
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <label htmlFor="sop-title-input" className="sr-only">
+                SOP Title
+              </label>
+              <Input
+                ref={titleInputRef}
+                id="sop-title-input"
+                type="text"
+                value={title}
+                disabled={isSaving}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  if (validationErrors.title) {
+                    setValidationErrors((prev) => ({
+                      ...prev,
+                      title: undefined,
+                    }));
+                  }
+                }}
+                placeholder="Untitled SOP (e.g., Client Onboarding Checklist)"
+                aria-invalid={validationErrors.title ? "true" : "false"}
+                className="font-medium"
+              />
+            </div>
+
+            {/* Required Category Selector + Inline Create Category Trigger */}
+            <div className="flex shrink-0 items-center gap-2">
+              <label htmlFor="sop-category-select" className="sr-only">
+                Required category
+              </label>
+              <select
+                ref={categorySelectRef}
+                id="sop-category-select"
+                value={categoryId}
+                disabled={isSaving}
+                onChange={(event) => {
+                  setCategoryId(event.target.value);
+                  if (validationErrors.categoryId) {
+                    setValidationErrors((prev) => ({
+                      ...prev,
+                      categoryId: undefined,
+                    }));
+                  }
+                }}
+                aria-invalid={validationErrors.categoryId ? "true" : "false"}
+                className={cn(
+                  "h-10 min-w-[190px] max-w-[240px] rounded-xl border bg-[#1E1E1E] px-3.5 text-sm text-[#F5F5F5] transition-colors focus-visible:outline-none focus-visible:border-[#6366F1] focus-visible:ring-2 focus-visible:ring-[#6366F1]/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+                  validationErrors.categoryId
+                    ? "border-red-500/80"
+                    : "border-[#2A2A2A]"
+                )}
+              >
+                <option value="">Select category *</option>
+                {availableCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                disabled={isSaving}
+                onClick={() => setCategoryDialogOpen(true)}
+                aria-label="Create new category"
+                title="Create new category"
+                className="h-10 w-10"
+              >
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            <Link
+              href={cancelHref}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-4 text-sm font-medium text-[#F5F5F5] transition-colors hover:bg-[#242424] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+            >
+              Cancel
+            </Link>
+
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isSaving}
+              onClick={() => handleSave("draft")}
+            >
+              {savingStatus === "draft" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                "Save Draft"
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              variant="default"
+              disabled={isSaving}
+              onClick={() => handleSave("published")}
+            >
+              {savingStatus === "published" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Saving...</span>
+                </>
+              ) : isEdit && initialSop?.status === "published" ? (
+                "Save Changes"
+              ) : (
+                "Publish SOP"
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {(validationErrors.title || validationErrors.categoryId) && (
+          <div className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-4 text-xs text-red-300">
+            {validationErrors.title && (
+              <span className="inline-flex items-center gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                {validationErrors.title}
+              </span>
+            )}
+            {validationErrors.categoryId && (
+              <span className="inline-flex items-center gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                {validationErrors.categoryId}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Centered Step Builder */}
+      <div className="mx-auto w-full max-w-3xl px-4 py-8 pb-24 sm:px-6 space-y-6">
+        {steps.map((step, index) => (
+          <StepBuilderCard
+            key={step.id}
+            step={step}
+            index={index}
+            total={steps.length}
+            titleError={validationErrors.stepErrors[step.id]}
+            disabled={isSaving}
+            titleInputRef={(el) => {
+              stepTitleRefs.current[step.id] = el;
+            }}
+            onChangeTitle={(val) => handleUpdateStepTitle(step.id, val)}
+            onChangeDescription={(val) =>
+              handleUpdateStepDescription(step.id, val)
+            }
+            onSelectImage={(file) => handleSelectImage(step.id, file)}
+            onRemoveImage={() => handleRemoveImage(step.id)}
+            onMoveUp={() => handleMoveStep(index, -1)}
+            onMoveDown={() => handleMoveStep(index, 1)}
+            onRemoveStep={() => handleRemoveStep(step.id)}
+          />
+        ))}
+
+        {/* Full-Width Horizontal Divider + Centered "+ Add Step" Button */}
+        <div className="pt-2">
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={handleAddStep}
+            className="group flex w-full items-center gap-4 py-2 focus-visible:outline-none cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+          >
+            <span
+              aria-hidden="true"
+              className="h-px flex-1 bg-[#2A2A2A] transition-colors group-hover:bg-[#3F3F46]"
+            />
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#2A2A2A] bg-[#171717] px-4 py-2 text-sm font-medium text-[#F5F5F5] transition-[background-color,border-color,transform] group-hover:border-[#3A3A3A] group-hover:bg-[#242424] group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-[#6366F1]">
+              <Plus className="h-4 w-4 text-[#6366F1]" aria-hidden="true" />
+              <span>Add Step</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="h-px flex-1 bg-[#2A2A2A] transition-colors group-hover:bg-[#3F3F46]"
+            />
+          </button>
+        </div>
+      </div>
+
+      <CreateCategoryDialog
+        open={categoryDialogOpen}
+        onClose={() => setCategoryDialogOpen(false)}
+        onCreated={handleCategoryCreated}
+      />
+    </div>
+  );
+}
