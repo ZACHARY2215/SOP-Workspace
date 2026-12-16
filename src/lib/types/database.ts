@@ -4,6 +4,16 @@ export type SopStatus = "draft" | "published";
 
 export type SopFlagStatus = "open" | "resolved";
 
+export type ChatChannelType = "public" | "leadership" | "dm";
+
+export type ChatReactionEmoji = "👍" | "✅" | "👀" | "🔥";
+
+export type WorkspaceNotificationType =
+  | "chat_mention"
+  | "chat_dm"
+  | "sop_flagged"
+  | "sop_updated";
+
 export interface Profile {
   id: string;
   full_name: string | null;
@@ -82,6 +92,57 @@ export interface SopVersion {
   steps_snapshot: SopVersionStepSnapshot[];
   created_by: string | null;
   change_note: string | null;
+  created_at: string;
+}
+
+export interface ChatChannel {
+  id: string;
+  slug: string | null;
+  name: string;
+  description: string | null;
+  type: ChatChannelType;
+  is_announcement: boolean;
+  dm_key: string | null;
+  created_by: string | null;
+  created_at: string;
+  last_message_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  channel_id: string;
+  sender_id: string | null;
+  body: string;
+  reply_to_id: string | null;
+  referenced_sop_id: string | null;
+  attachment_path: string | null;
+  edited_at: string | null;
+  created_at: string;
+}
+
+export interface ChatReaction {
+  id: string;
+  message_id: string;
+  user_id: string;
+  emoji: ChatReactionEmoji;
+  created_at: string;
+}
+
+export interface WorkspaceNotification {
+  id: string;
+  user_id: string;
+  actor_id: string | null;
+  type: WorkspaceNotificationType;
+  title: string;
+  body: string | null;
+  href: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface SopBookmark {
+  user_id: string;
+  sop_id: string;
   created_at: string;
 }
 

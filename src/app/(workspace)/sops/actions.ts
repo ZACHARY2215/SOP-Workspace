@@ -7,6 +7,7 @@ import {
   CACHE_TAGS,
   invalidateWorkspaceTags,
 } from "@/lib/cache/workspace-cache";
+import { createWorkspaceNotifications } from "@/lib/notifications/emit";
 import { normalizeStepHtml, sanitizeStepHtml } from "@/lib/sops/rich-text";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -20,6 +21,7 @@ import {
   resolveSopFlagSchema,
   restoreSopVersionSchema,
   saveSopSchema,
+  toggleSopBookmarkSchema,
   toggleSopPinSchema,
   toggleSopStatusSchema,
   uuidSchema,
@@ -181,7 +183,14 @@ export async function saveSopAction(
       .map((row) => row.id)
       .filter((id) => !retainedIds.has(id));
 
-    await Promise.all([
+    const [{ data: priorAcks }] = await Promise.all([
+      status === "published"
+        ? supabase
+            .from("sop_acknowledgments")
+            .select("user_id")
+            .eq("sop_id", sopId)
+            .neq("user_id", userId)
+        : Promise.resolve({ data: null }),
       staleIds.length > 0
         ? supabase
             .from("sop_steps")
@@ -208,6 +217,19 @@ export async function saveSopAction(
         metadata: { status, version: nextVersion, stepCount: steps.length },
       }),
     ]);
+
+    if (priorAcks && priorAcks.length > 0) {
+      await createWorkspaceNotifications(
+        priorAcks.map((ack) => ({
+          userId: ack.user_id,
+          actorId: userId,
+          type: "sop_updated",
+          title: `SOP updated to v${nextVersion}: ${title}`,
+          body: changeNote || "Review the changes and re-acknowledge.",
+          href: `/sops/${sopId}`,
+        }))
+      );
+    }
   }
 
   invalidateWorkspaceTags([
@@ -474,31 +496,53 @@ export async function flagSopStepAction(
   if ("error" in auth) return { error: auth.error };
 
   const { supabase, userId } = auth;
-  const { data: inserted, error: insertError } = await supabase
-    .from("sop_step_flags")
-    .insert({
-      sop_id: parsed.data.sopId,
-      step_id: parsed.data.stepId,
-      step_title_snapshot: parsed.data.stepTitle,
-      reported_by: userId,
-      note: parsed.data.note,
-      status: "open",
-    })
-    .select("id")
-    .single();
+  const [{ data: inserted, error: insertError }, { data: sopMeta }] =
+    await Promise.all([
+      supabase
+        .from("sop_step_flags")
+        .insert({
+          sop_id: parsed.data.sopId,
+          step_id: parsed.data.stepId,
+          step_title_snapshot: parsed.data.stepTitle,
+          reported_by: userId,
+          note: parsed.data.note,
+          status: "open",
+        })
+        .select("id")
+        .single(),
+      supabase
+        .from("sops")
+        .select("title, created_by")
+        .eq("id", parsed.data.sopId)
+        .maybeSingle(),
+    ]);
 
-  if (insertError) {
-    return { error: insertError.message };
+  if (insertError || !inserted) {
+    return { error: insertError?.message ?? "Unable to submit step flag." };
   }
 
-  await recordAuditEvent({
-    actorId: userId,
-    action: "sop.step_flagged",
-    entityType: "sop",
-    entityId: parsed.data.sopId,
-    summary: `Flagged step "${parsed.data.stepTitle}" as outdated`,
-    metadata: { stepId: parsed.data.stepId, flagId: inserted.id },
-  });
+  await Promise.all([
+    recordAuditEvent({
+      actorId: userId,
+      action: "sop.step_flagged",
+      entityType: "sop",
+      entityId: parsed.data.sopId,
+      summary: `Flagged step "${parsed.data.stepTitle}" as outdated`,
+      metadata: { stepId: parsed.data.stepId, flagId: inserted.id },
+    }),
+    sopMeta?.created_by
+      ? createWorkspaceNotifications([
+          {
+            userId: sopMeta.created_by,
+            actorId: userId,
+            type: "sop_flagged",
+            title: `Outdated step flagged in "${sopMeta.title}"`,
+            body: `${parsed.data.stepTitle}: ${parsed.data.note}`,
+            href: `/sops/${parsed.data.sopId}`,
+          },
+        ])
+      : Promise.resolve(),
+  ]);
 
   invalidateWorkspaceTags([CACHE_TAGS.flags, CACHE_TAGS.sop(parsed.data.sopId)]);
   revalidatePath("/");
@@ -789,4 +833,38 @@ export async function restoreSopVersionAction(
   revalidatePath(`/sops/${parsed.data.sopId}/edit`);
 
   return { newVersion: nextVersion };
+}
+
+export async function toggleSopBookmarkAction(
+  sopId: string,
+  isBookmarked: boolean
+): Promise<{ isBookmarked?: boolean; error?: string }> {
+  const parsed = toggleSopBookmarkSchema.safeParse({ sopId, isBookmarked });
+  if (!parsed.success) {
+    return { error: "Invalid bookmark request." };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const { supabase, userId } = auth;
+
+  if (parsed.data.isBookmarked) {
+    const { error } = await supabase.from("sop_bookmarks").upsert(
+      { user_id: userId, sop_id: parsed.data.sopId },
+      { onConflict: "user_id,sop_id" }
+    );
+    if (error) return { error: error.message };
+  } else {
+    const { error } = await supabase
+      .from("sop_bookmarks")
+      .delete()
+      .eq("user_id", userId)
+      .eq("sop_id", parsed.data.sopId);
+    if (error) return { error: error.message };
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/sops/${parsed.data.sopId}`);
+  return { isBookmarked: parsed.data.isBookmarked };
 }

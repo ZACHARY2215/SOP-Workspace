@@ -25,10 +25,11 @@ interface NavLinkProps extends LinkProps {
 export function NavLink({
   className,
   children,
+  prefetch = true,
   ...props
 }: NavLinkProps) {
   return (
-    <Link {...props} className={cn("group", className)}>
+    <Link prefetch={prefetch} {...props} className={cn("group", className)}>
       {children}
       <NavStatusIndicator />
     </Link>

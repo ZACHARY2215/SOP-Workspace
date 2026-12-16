@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Bookmark,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock,
   Copy,
+  Download,
+  FileDown,
   Flag,
   History,
   Link2,
@@ -30,6 +33,7 @@ import {
   acknowledgeSopAction,
   duplicateSopAction,
   resolveSopFlagAction,
+  toggleSopBookmarkAction,
   toggleSopPinAction,
   verifySopAction,
 } from "@/app/(workspace)/sops/actions";
@@ -43,9 +47,11 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatRelativeDate, ROLE_META } from "@/lib/auth/permissions";
 import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
+import { sopToMarkdown } from "@/lib/sops/markdown-export";
 import { estimateSopReadMinutes } from "@/lib/sops/rich-text";
 import { cn } from "@/lib/utils";
 
+const RECENTLY_VIEWED_KEY = "sop_recently_viewed";
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 interface SopReaderProps {
@@ -74,6 +80,7 @@ export function SopReader({
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
   const [activeStepNumber, setActiveStepNumber] = useState<number>(1);
+  const [isBookmarked, setIsBookmarked] = useState(extras.isBookmarked);
   const [isPinned, setIsPinned] = useState(sop.is_pinned);
   const [verifiedAt, setVerifiedAt] = useState(sop.verified_at);
   const [myAck, setMyAck] = useState(extras.myAcknowledgment);
@@ -105,9 +112,28 @@ export function SopReader({
   }, [sop.is_pinned, sop.verified_at]);
 
   useEffect(() => {
+    setIsBookmarked(extras.isBookmarked);
     setMyAck(extras.myAcknowledgment);
     setOpenFlags(extras.openFlags);
-  }, [extras.myAcknowledgment, extras.openFlags]);
+  }, [extras.isBookmarked, extras.myAcknowledgment, extras.openFlags]);
+
+  // Track recently viewed SOPs locally for instant Dashboard strip
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(RECENTLY_VIEWED_KEY);
+      const prev = raw ? (JSON.parse(raw) as unknown) : [];
+      const existing = Array.isArray(prev)
+        ? prev.filter((id): id is string => typeof id === "string")
+        : [];
+      const next = [sop.id, ...existing.filter((id) => id !== sop.id)].slice(
+        0,
+        8
+      );
+      localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [sop.id]);
 
   const estimatedMinutes = useMemo(
     () => estimateSopReadMinutes(sop.steps),
@@ -202,6 +228,46 @@ export function SopReader({
     } catch {
       toast.error("Unable to copy link from your browser.");
     }
+  };
+
+  const handleToggleBookmark = async () => {
+    const nextSaved = !isBookmarked;
+    setIsBookmarked(nextSaved);
+    const result = await toggleSopBookmarkAction(sop.id, nextSaved);
+    if (result.error) {
+      setIsBookmarked(!nextSaved);
+      toast.error(result.error);
+      return;
+    }
+    toast.success(nextSaved ? "SOP bookmarked" : "Bookmark removed");
+  };
+
+  const handleCopyMarkdown = async () => {
+    try {
+      await navigator.clipboard.writeText(sopToMarkdown(sop));
+      toast.success("Copied SOP as Markdown");
+    } catch {
+      toast.error("Unable to copy Markdown from your browser.");
+    }
+  };
+
+  const handleDownloadMarkdown = () => {
+    const md = sopToMarkdown(sop);
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const slug =
+      sop.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "sop";
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${slug}-v${sop.current_version}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast.success(`Downloaded ${slug}-v${sop.current_version}.md`);
   };
 
   const handleTogglePin = () => {
@@ -326,6 +392,60 @@ export function SopReader({
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Tooltip
+              content={isBookmarked ? "Remove bookmark" : "Bookmark SOP"}
+              side="bottom"
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-pressed={isBookmarked}
+                onClick={() => void handleToggleBookmark()}
+                className={cn(
+                  "h-9 px-3 text-sm",
+                  isBookmarked && "text-accent-indigo"
+                )}
+              >
+                <Bookmark
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    isBookmarked && "fill-current"
+                  )}
+                  aria-hidden="true"
+                />
+                <span className="hidden lg:inline">
+                  {isBookmarked ? "Saved" : "Save"}
+                </span>
+              </Button>
+            </Tooltip>
+
+            <Tooltip content="Copy as Markdown checklist" side="bottom">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleCopyMarkdown()}
+                className="h-9 px-3 text-sm"
+              >
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">Copy MD</span>
+              </Button>
+            </Tooltip>
+
+            <Tooltip content="Download .md file" side="bottom">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleDownloadMarkdown}
+                className="h-9 px-3 text-sm"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">.md</span>
+              </Button>
+            </Tooltip>
+
             <Tooltip content="Print or save as PDF" side="bottom">
               <Button
                 type="button"

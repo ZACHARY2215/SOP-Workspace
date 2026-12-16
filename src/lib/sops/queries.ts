@@ -72,6 +72,7 @@ export interface ComplianceMemberRow {
 }
 
 export interface SopWorkspaceExtras {
+  isBookmarked: boolean;
   myAcknowledgment: {
     acknowledged_version: number;
     acknowledged_at: string;
@@ -123,6 +124,7 @@ export const getSopWorkspaceExtras = cache(
   ): Promise<SopWorkspaceExtras> => {
     if (!uuidSchema.safeParse(sopId).success) {
       return {
+        isBookmarked: false,
         myAcknowledgment: null,
         openFlags: [],
         versions: [],
@@ -134,11 +136,18 @@ export const getSopWorkspaceExtras = cache(
     const isEditor = canCreateOrEditSop(viewerRole);
 
     const [
+      { data: bookmarkRow },
       { data: ackRows },
       { data: flagRows },
       { data: versionRows },
       teamMembers,
     ] = await Promise.all([
+      supabase
+        .from("sop_bookmarks")
+        .select("sop_id")
+        .eq("sop_id", sopId)
+        .eq("user_id", userId)
+        .maybeSingle(),
       isEditor
         ? supabase
             .from("sop_acknowledgments")
@@ -230,6 +239,7 @@ export const getSopWorkspaceExtras = cache(
       : [];
 
     return {
+      isBookmarked: Boolean(bookmarkRow),
       myAcknowledgment,
       openFlags,
       versions,

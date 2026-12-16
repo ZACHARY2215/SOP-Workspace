@@ -106,6 +106,11 @@ export const restoreSopVersionSchema = z.object({
   versionId: uuidSchema,
 });
 
+export const toggleSopBookmarkSchema = z.object({
+  sopId: uuidSchema,
+  isBookmarked: z.boolean(),
+});
+
 export type SopStepPayload = z.infer<typeof sopStepInputSchema>;
 export type SaveSopPayload = z.infer<typeof saveSopSchema>;
 export type FlagSopStepPayload = z.infer<typeof flagSopStepSchema>;

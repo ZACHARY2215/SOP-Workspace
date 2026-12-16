@@ -7,6 +7,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   Loader2,
+  MessageSquare,
   Moon,
   Plus,
   Search,
@@ -199,6 +200,14 @@ export function CommandPalette({
         group: "Actions",
         icon: LayoutDashboard,
         onSelect: () => go("/"),
+      },
+      {
+        id: "action-chat",
+        label: "Go to Team Chat",
+        subtitle: "Channels & Direct Messages",
+        group: "Actions",
+        icon: MessageSquare,
+        onSelect: () => go("/chat"),
       },
       {
         id: "action-categories",

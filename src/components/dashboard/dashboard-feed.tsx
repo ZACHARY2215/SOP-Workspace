@@ -1,13 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bookmark,
   Clock,
   Copy,
   FileText,
   Flag,
+  History,
   Loader2,
   Pencil,
   Pin,
@@ -22,6 +31,7 @@ import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
 import {
   duplicateSopAction,
+  toggleSopBookmarkAction,
   toggleSopPinAction,
   toggleSopStatusAction,
 } from "@/app/(workspace)/sops/actions";
@@ -40,6 +50,7 @@ import type { SopStatus, UserRole } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const NEW_SOP_COACHMARK_KEY = "sop_coachmark_new_sop_dismissed";
+const RECENTLY_VIEWED_KEY = "sop_recently_viewed";
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 export interface DashboardCategory {
@@ -67,6 +78,7 @@ export interface DashboardSop {
 interface DashboardFeedProps {
   categories: DashboardCategory[];
   initialSops: DashboardSop[];
+  initialBookmarkedIds: string[];
   totalTeamCount: number;
   currentUserId: string;
   userRole: UserRole;
@@ -82,6 +94,7 @@ function getFreshnessState(verifiedAt: string | null): "fresh" | "stale" | "none
 export function DashboardFeed({
   categories,
   initialSops,
+  initialBookmarkedIds,
   totalTeamCount,
   currentUserId,
   userRole,
@@ -89,8 +102,13 @@ export function DashboardFeed({
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  const prefetchedSopsRef = useRef<Set<string>>(new Set());
 
   const [sops, setSops] = useState<DashboardSop[]>(initialSops);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(
+    initialBookmarkedIds
+  );
+  const [recentSopIds, setRecentSopIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | SopStatus>("all");
@@ -103,6 +121,35 @@ export function DashboardFeed({
   const [isDeleting, startDeleteTransition] = useTransition();
 
   const canCreateOrEdit = canCreateOrEditSop(userRole);
+
+  const prefetchSop = useCallback(
+    (sopId: string) => {
+      if (prefetchedSopsRef.current.has(sopId)) return;
+      prefetchedSopsRef.current.add(sopId);
+      router.prefetch(`/sops/${sopId}`);
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    setBookmarkedIds(initialBookmarkedIds);
+  }, [initialBookmarkedIds]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(RECENTLY_VIEWED_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setRecentSopIds(
+            parsed.filter((id): id is string => typeof id === "string")
+          );
+        }
+      }
+    } catch {
+      // Ignore unavailable storage
+    }
+  }, []);
 
   useEffect(() => {
     setSops(initialSops);
@@ -257,6 +304,7 @@ export function DashboardFeed({
         const nextSop = flatVisibleSops[nextIndex];
         if (nextSop) {
           setFocusedSopId(nextSop.id);
+          prefetchSop(nextSop.id);
           rowRefs.current[nextSop.id]?.scrollIntoView({
             block: "nearest",
           });
@@ -271,6 +319,7 @@ export function DashboardFeed({
         const prevSop = flatVisibleSops[prevIndex];
         if (prevSop) {
           setFocusedSopId(prevSop.id);
+          prefetchSop(prevSop.id);
           rowRefs.current[prevSop.id]?.scrollIntoView({
             block: "nearest",
           });
@@ -287,7 +336,7 @@ export function DashboardFeed({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [flatVisibleSops, focusedSopId, router, sopToDelete]);
+  }, [flatVisibleSops, focusedSopId, prefetchSop, router, sopToDelete]);
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
@@ -303,6 +352,60 @@ export function DashboardFeed({
     () => new Map(categories.map((c) => [c.id, c.name])),
     [categories]
   );
+
+  const bookmarkedIdSet = useMemo(
+    () => new Set(bookmarkedIds),
+    [bookmarkedIds]
+  );
+
+  const quickAccessItems = useMemo(() => {
+    const sopById = new Map(sops.map((s) => [s.id, s]));
+    const items: { sop: DashboardSop; kind: "saved" | "recent" }[] = [];
+    const seen = new Set<string>();
+
+    for (const id of bookmarkedIds) {
+      const sop = sopById.get(id);
+      if (sop && !seen.has(id)) {
+        seen.add(id);
+        items.push({ sop, kind: "saved" });
+      }
+    }
+
+    for (const id of recentSopIds) {
+      const sop = sopById.get(id);
+      if (sop && !seen.has(id)) {
+        seen.add(id);
+        items.push({ sop, kind: "recent" });
+      }
+    }
+
+    return items.slice(0, 6);
+  }, [bookmarkedIds, recentSopIds, sops]);
+
+  const handleToggleBookmark = async (sop: DashboardSop) => {
+    const currentlySaved = bookmarkedIdSet.has(sop.id);
+    const nextSaved = !currentlySaved;
+
+    // 0ms optimistic bookmark toggle
+    setBookmarkedIds((prev) =>
+      nextSaved ? [...prev, sop.id] : prev.filter((id) => id !== sop.id)
+    );
+
+    const result = await toggleSopBookmarkAction(sop.id, nextSaved);
+    if (result.error) {
+      setBookmarkedIds((prev) =>
+        currentlySaved
+          ? [...prev, sop.id]
+          : prev.filter((id) => id !== sop.id)
+      );
+      toast.error(result.error);
+      return;
+    }
+
+    toast.success(
+      nextSaved ? `Bookmarked "${sop.title}"` : `Removed "${sop.title}" bookmark`
+    );
+  };
 
   const handleToggleStatus = async (sop: DashboardSop) => {
     if (!canCreateOrEdit || togglingSopId === sop.id) return;
@@ -415,6 +518,8 @@ export function DashboardFeed({
         ref={(el) => {
           rowRefs.current[sop.id] = el;
         }}
+        onMouseEnter={() => prefetchSop(sop.id)}
+        onFocus={() => prefetchSop(sop.id)}
         className={cn(
           "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-4 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
           isKeyboardFocused &&
@@ -536,6 +641,39 @@ export function DashboardFeed({
           <span className="whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
             {sop.step_count} {sop.step_count === 1 ? "step" : "steps"}
           </span>
+
+          <Tooltip
+            content={
+              bookmarkedIdSet.has(sop.id)
+                ? "Remove bookmark"
+                : "Bookmark SOP"
+            }
+          >
+            <button
+              type="button"
+              onClick={() => handleToggleBookmark(sop)}
+              aria-pressed={bookmarkedIdSet.has(sop.id)}
+              aria-label={
+                bookmarkedIdSet.has(sop.id)
+                  ? `Remove ${sop.title} bookmark`
+                  : `Bookmark ${sop.title}`
+              }
+              className={cn(
+                "rounded-md p-2 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                bookmarkedIdSet.has(sop.id)
+                  ? "text-accent-indigo"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Bookmark
+                className={cn(
+                  "h-4 w-4",
+                  bookmarkedIdSet.has(sop.id) && "fill-current"
+                )}
+                aria-hidden="true"
+              />
+            </button>
+          </Tooltip>
 
           {canCreateOrEdit && (
             <div className="fade-group flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
@@ -747,6 +885,39 @@ export function DashboardFeed({
           </div>
         </div>
       </header>
+
+      {/* Saved & Recently Viewed Quick Strip */}
+      {quickAccessItems.length > 0 && !hasActiveFilters && (
+        <section aria-label="Saved and recently viewed" className="space-y-2.5">
+          <p className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+            Saved &amp; Recent
+          </p>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {quickAccessItems.map(({ sop, kind }) => (
+              <Link
+                key={sop.id}
+                href={`/sops/${sop.id}`}
+                onMouseEnter={() => prefetchSop(sop.id)}
+                onFocus={() => prefetchSop(sop.id)}
+                className="inline-flex max-w-[230px] shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] transition-colors hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {kind === "saved" ? (
+                  <Bookmark
+                    className="h-3.5 w-3.5 shrink-0 fill-current text-accent-indigo"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <History
+                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="truncate">{sop.title}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Main Content */}
       {sops.length === 0 && categories.length === 0 ? (

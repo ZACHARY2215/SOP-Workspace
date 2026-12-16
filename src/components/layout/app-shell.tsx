@@ -7,12 +7,14 @@ import {
   FolderKanban,
   LayoutDashboard,
   Menu,
+  MessageSquare,
   Plus,
   Search,
   Users,
   X,
 } from "lucide-react";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { NavLink } from "@/components/ui/nav-link";
 import { ThemeQuickToggle } from "@/components/ui/theme-toggle";
@@ -23,6 +25,7 @@ import {
   ROLE_META,
 } from "@/lib/auth/permissions";
 import type { AuthenticatedProfile } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 interface AppShellProps {
@@ -34,6 +37,7 @@ export function AppShell({ profile, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [hasUnreadChat, setHasUnreadChat] = useState(false);
 
   const canCreate = canCreateOrEditSop(profile.role);
   const showTeamLink = canManageTeam(profile.role);
@@ -42,7 +46,37 @@ export function AppShell({ profile, children }: AppShellProps) {
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    if (pathname.startsWith("/chat")) {
+      setHasUnreadChat(false);
+    }
   }, [pathname]);
+
+  // Listen lazily for incoming chat messages when user is not inside /chat
+  useEffect(() => {
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`sidebar-chat-badge-${profile.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "chat_messages" },
+        (payload) => {
+          const row = payload.new as { sender_id?: string | null };
+          if (
+            row.sender_id &&
+            row.sender_id !== profile.id &&
+            !window.location.pathname.startsWith("/chat")
+          ) {
+            setHasUnreadChat(true);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile.id]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -58,6 +92,7 @@ export function AppShell({ profile, children }: AppShellProps) {
   }, [mobileMenuOpen]);
 
   const isDashboardActive = pathname === "/" || pathname.startsWith("/sops");
+  const isChatActive = pathname.startsWith("/chat");
   const isCategoriesActive = pathname.startsWith("/categories");
   const isTeamActive = pathname.startsWith("/team");
   const isAccountActive = pathname.startsWith("/account");
@@ -94,14 +129,17 @@ export function AppShell({ profile, children }: AppShellProps) {
               </span>
             </Link>
 
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Close navigation"
-              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden cursor-pointer"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1">
+              <NotificationBell userId={profile.id} />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation"
+                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           {canCreate && (
@@ -157,6 +195,34 @@ export function AppShell({ profile, children }: AppShellProps) {
               />
               <span>Dashboard</span>
             </span>
+          </NavLink>
+
+          <NavLink
+            href="/chat"
+            aria-current={isChatActive ? "page" : undefined}
+            className={cn(
+              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isChatActive
+                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              <MessageSquare
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  isChatActive ? "text-accent-indigo" : "text-muted-foreground"
+                )}
+                aria-hidden="true"
+              />
+              <span>Team Chat</span>
+            </span>
+            {hasUnreadChat && (
+              <span
+                aria-label="New chat messages"
+                className="h-2 w-2 rounded-full bg-accent-indigo"
+              />
+            )}
           </NavLink>
 
           <NavLink
@@ -277,6 +343,7 @@ export function AppShell({ profile, children }: AppShellProps) {
           </Link>
 
           <div className="flex items-center gap-1.5">
+            <NotificationBell userId={profile.id} />
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
