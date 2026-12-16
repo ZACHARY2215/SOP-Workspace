@@ -5,6 +5,7 @@ import { getSupabaseEnv, isSupabaseConfigured } from "@/lib/supabase/env";
 const PUBLIC_AUTH_ROUTES = [
   "/login",
   "/signup",
+  "/forgot-password",
   "/auth/callback",
   "/auth/set-password",
 ];
@@ -71,7 +72,12 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && (pathname === "/login" || pathname === "/signup")) {
+  if (
+    user &&
+    (pathname === "/login" ||
+      pathname === "/signup" ||
+      pathname === "/forgot-password")
+  ) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/";
     homeUrl.search = "";

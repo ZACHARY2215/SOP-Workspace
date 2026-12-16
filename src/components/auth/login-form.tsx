@@ -59,10 +59,7 @@ export function LoginForm({
           setServerError(result.error);
         }
       } catch (err) {
-        if (
-          err instanceof Error &&
-          err.message.includes("NEXT_REDIRECT")
-        ) {
+        if (err instanceof Error && err.message.includes("NEXT_REDIRECT")) {
           return;
         }
         const message = "Unable to sign in right now. Please try again.";
@@ -85,11 +82,11 @@ export function LoginForm({
         {!supabaseConfigured && (
           <div
             role="status"
-            className="rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-3.5 py-3 text-xs text-[#A1A1AA] leading-relaxed"
+            className="rounded-xl border border-border bg-surface-elevated px-3.5 py-3 text-xs leading-relaxed text-muted-foreground"
           >
             Supabase credentials are not configured. Copy{" "}
-            <code className="font-mono text-[#F5F5F5]">.env.example</code> to{" "}
-            <code className="font-mono text-[#F5F5F5]">.env.local</code> and add
+            <code className="font-mono text-foreground">.env.example</code> to{" "}
+            <code className="font-mono text-foreground">.env.local</code> and add
             your project keys.
           </div>
         )}
@@ -97,10 +94,10 @@ export function LoginForm({
         {serverError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-3 text-xs text-red-200 leading-relaxed"
+            className="flex items-start gap-2.5 rounded-xl border border-[var(--destructive-border)] bg-[var(--destructive-bg)] px-3.5 py-3 text-xs leading-relaxed text-[var(--destructive-text)]"
           >
             <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-red-400"
+              className="mt-0.5 h-4 w-4 shrink-0"
               aria-hidden="true"
             />
             <span>{serverError}</span>
@@ -125,7 +122,7 @@ export function LoginForm({
             {errors.email && (
               <p
                 id="email-error"
-                className="flex items-center gap-1.5 text-xs text-red-300"
+                className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{errors.email.message}</span>
@@ -134,7 +131,15 @@ export function LoginForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Link
+                href="/forgot-password"
+                className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative">
               <Input
                 id="password"
@@ -153,7 +158,7 @@ export function LoginForm({
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#A1A1AA] transition-colors hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 {showPassword ? (
                   <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -165,7 +170,7 @@ export function LoginForm({
             {errors.password && (
               <p
                 id="password-error"
-                className="flex items-center gap-1.5 text-xs text-red-300"
+                className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{errors.password.message}</span>
@@ -190,12 +195,12 @@ export function LoginForm({
         </form>
       </CardContent>
 
-      <CardFooter className="justify-center border-t border-[#2A2A2A] pt-4 pb-5">
-        <p className="text-xs text-[#A1A1AA]">
+      <CardFooter className="justify-center border-t border-border pt-4 pb-5">
+        <p className="text-xs text-muted-foreground">
           Don&apos;t have an account?{" "}
           <Link
             href="/signup"
-            className="font-medium text-[#F5F5F5] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] rounded-sm"
+            className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
           >
             Create one
           </Link>

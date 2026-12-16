@@ -16,7 +16,10 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { setPasswordSchema, type SetPasswordInput } from "@/lib/validations/auth";
+import {
+  setPasswordSchema,
+  type SetPasswordInput,
+} from "@/lib/validations/auth";
 
 interface SetPasswordFormProps {
   email: string;
@@ -48,10 +51,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
           setServerError(result.error);
         }
       } catch (err) {
-        if (
-          err instanceof Error &&
-          err.message.includes("NEXT_REDIRECT")
-        ) {
+        if (err instanceof Error && err.message.includes("NEXT_REDIRECT")) {
           return;
         }
         const message = "Unable to save password right now. Please try again.";
@@ -67,7 +67,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
         <CardTitle>Set your password</CardTitle>
         <CardDescription>
           Finish setting up access for{" "}
-          <span className="font-medium text-[#F5F5F5]">{email}</span>.
+          <span className="font-medium text-foreground">{email}</span>.
         </CardDescription>
       </CardHeader>
 
@@ -75,12 +75,9 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
         {serverError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-3 text-xs text-red-200 leading-relaxed"
+            className="flex items-start gap-2.5 rounded-xl border border-[var(--destructive-border)] bg-[var(--destructive-bg)] px-3.5 py-3 text-xs leading-relaxed text-[var(--destructive-text)]"
           >
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-red-400"
-              aria-hidden="true"
-            />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{serverError}</span>
           </div>
         )}
@@ -89,7 +86,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
           <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <Label htmlFor="password">New password</Label>
-              <span id="password-hint" className="text-xs text-[#A1A1AA]">
+              <span id="password-hint" className="text-xs text-muted-foreground">
                 At least 8 characters
               </span>
             </div>
@@ -115,7 +112,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#A1A1AA] transition-colors hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 {showPassword ? (
                   <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -127,7 +124,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
             {errors.password && (
               <p
                 id="password-error"
-                className="flex items-center gap-1.5 text-xs text-red-300"
+                className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{errors.password.message}</span>

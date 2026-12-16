@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, Loader2, UserPlus } from "lucide-react";
+import { Activity, AlertCircle, Loader2, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import {
@@ -37,14 +37,24 @@ export interface TeamMember {
   signed_avatar_url: string | null;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  actor_name: string;
+  action: string;
+  summary: string;
+  created_at: string;
+}
+
 interface TeamManagerProps {
   initialMembers: TeamMember[];
+  auditLogs: AuditLogEntry[];
   currentUserId: string;
   serviceRoleConfigured: boolean;
 }
 
 export function TeamManager({
   initialMembers,
+  auditLogs,
   currentUserId,
   serviceRoleConfigured,
 }: TeamManagerProps) {
@@ -125,27 +135,27 @@ export function TeamManager({
   return (
     <div className="mx-auto w-full max-w-4xl px-5 py-8 pb-20 sm:px-8 space-y-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#F5F5F5]">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Team
         </h1>
-        <p className="text-sm text-[#A1A1AA]">
-          Invite teammates and control workspace access roles.
+        <p className="text-sm text-muted-foreground">
+          Invite teammates, control access roles, and review workspace activity.
         </p>
       </header>
 
       {!serviceRoleConfigured && (
         <div
           role="status"
-          className="rounded-2xl border border-[#2A2A2A] bg-[#171717] px-5 py-4 text-xs leading-relaxed text-[#A1A1AA]"
+          className="rounded-2xl border border-border bg-surface px-5 py-4 text-xs leading-relaxed text-muted-foreground"
         >
-          <span className="font-medium text-[#F5F5F5]">
+          <span className="font-medium text-foreground">
             Service role key required:
           </span>{" "}
           Add{" "}
-          <code className="font-mono text-[#F5F5F5]">
+          <code className="font-mono text-foreground">
             SUPABASE_SERVICE_ROLE_KEY
           </code>{" "}
-          to <code className="font-mono text-[#F5F5F5]">.env.local</code> to
+          to <code className="font-mono text-foreground">.env.local</code> to
           enable teammate invitations and role updates.
         </div>
       )}
@@ -211,7 +221,7 @@ export function TeamManager({
                 <select
                   id="invite-role"
                   disabled={isInviting || !serviceRoleConfigured}
-                  className="h-10 w-full rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-3 text-sm text-[#F5F5F5] transition-colors focus-visible:outline-none focus-visible:border-[#6366F1] focus-visible:ring-2 focus-visible:ring-[#6366F1]/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  className="h-10 w-full rounded-xl border border-border bg-surface-elevated px-3 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                   {...inviteForm.register("role")}
                 >
                   <option value="worker">Worker</option>
@@ -246,7 +256,7 @@ export function TeamManager({
 
             {(inviteForm.formState.errors.fullName ||
               inviteForm.formState.errors.email) && (
-              <div className="flex flex-wrap gap-4 text-xs text-red-300">
+              <div className="flex flex-wrap gap-4 text-xs text-[var(--destructive-text)]">
                 {inviteForm.formState.errors.fullName && (
                   <p
                     id="invite-name-error"
@@ -289,11 +299,11 @@ export function TeamManager({
             tabIndex={0}
             role="region"
             aria-labelledby="team-members-heading"
-            className="team-table-wrapper rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+            className="team-table-wrapper rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <table className="team-table w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-[#2A2A2A] text-xs font-medium text-[#A1A1AA]">
+                <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                   <th scope="col" className="pb-3 pr-4">
                     Member
                   </th>
@@ -309,7 +319,7 @@ export function TeamManager({
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-[#2A2A2A]">
+              <tbody className="divide-y divide-border">
                 {members.map((member) => {
                   const displayName =
                     member.full_name?.trim() || member.email || "Team member";
@@ -325,20 +335,20 @@ export function TeamManager({
                             <img
                               src={member.signed_avatar_url}
                               alt={displayName}
-                              className="h-8 w-8 shrink-0 rounded-full border border-[#2A2A2A] object-cover"
+                              className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
                             />
                           ) : (
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#2A2A2A] bg-[#242424] text-xs font-semibold text-[#F5F5F5]">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-hover text-xs font-semibold text-foreground">
                               {getInitials(member.full_name, member.email)}
                             </div>
                           )}
 
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-medium text-[#F5F5F5]">
+                            <span className="truncate font-medium text-foreground">
                               {displayName}
                             </span>
                             {isSelf && (
-                              <span className="shrink-0 text-xs text-[#A1A1AA]">
+                              <span className="shrink-0 text-xs text-muted-foreground">
                                 (You)
                               </span>
                             )}
@@ -348,7 +358,7 @@ export function TeamManager({
 
                       <td
                         data-label="Email"
-                        className="py-3.5 px-4 text-[#A1A1AA]"
+                        className="py-3.5 px-4 text-muted-foreground"
                       >
                         <span className="block truncate">
                           {member.email ?? "—"}
@@ -357,7 +367,7 @@ export function TeamManager({
 
                       <td
                         data-label="Joined"
-                        className="py-3.5 px-4 text-xs text-[#A1A1AA] whitespace-nowrap"
+                        className="py-3.5 px-4 text-xs text-muted-foreground whitespace-nowrap"
                       >
                         {formatRelativeDate(member.created_at)}
                       </td>
@@ -366,7 +376,7 @@ export function TeamManager({
                         <div className="inline-flex items-center gap-2">
                           {isRowUpdating && (
                             <Loader2
-                              className="h-3.5 w-3.5 animate-spin text-[#A1A1AA]"
+                              className="h-3.5 w-3.5 animate-spin text-muted-foreground"
                               aria-hidden="true"
                             />
                           )}
@@ -380,7 +390,7 @@ export function TeamManager({
                                 event.target.value as UserRole
                               )
                             }
-                            className="h-8 rounded-lg border border-[#2A2A2A] bg-[#1E1E1E] px-2.5 text-xs font-medium text-[#F5F5F5] transition-colors focus-visible:outline-none focus-visible:border-[#6366F1] focus-visible:ring-2 focus-visible:ring-[#6366F1]/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                            className="h-8 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                           >
                             <option value="worker">Worker</option>
                             <option value="manager">Manager</option>
@@ -394,6 +404,62 @@ export function TeamManager({
               </tbody>
             </table>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* CEO Security Audit Log */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Activity
+                className="h-4 w-4 text-accent-indigo"
+                aria-hidden="true"
+              />
+              <CardTitle className="text-base">Security audit log</CardTitle>
+            </div>
+            <Badge variant="muted" className="tabular-nums">
+              Latest {auditLogs.length}
+            </Badge>
+          </div>
+          <CardDescription>
+            Immutable workspace activity visible only to the CEO.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          {auditLogs.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No activity recorded yet. SOP edits, category updates, and team
+              changes will appear here.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {auditLogs.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex flex-col justify-between gap-1 py-3 text-sm sm:flex-row sm:items-center sm:gap-4"
+                >
+                  <div className="min-w-0">
+                    <span className="font-medium text-foreground">
+                      {entry.actor_name}
+                    </span>{" "}
+                    <span className="text-muted-foreground">
+                      {entry.summary}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
+                    <code className="rounded border border-border bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px]">
+                      {entry.action}
+                    </code>
+                    <span className="whitespace-nowrap">
+                      {formatRelativeDate(entry.created_at)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
     </div>

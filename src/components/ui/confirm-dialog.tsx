@@ -40,7 +40,7 @@ export function ConfirmDialog({
     }
   }, [open]);
 
-  // Fallback light-dismiss for browsers without <dialog closedby="any"> (e.g. Safari)
+  // Fallback light-dismiss for browsers without <dialog closedby="any">
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -88,18 +88,18 @@ export function ConfirmDialog({
         }
       }}
       {...({ closedby: isLoading ? "none" : "any" } as Record<string, string>)}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[#2A2A2A] bg-[#171717] p-6 text-[#F5F5F5] shadow-2xl"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-surface p-6 text-foreground shadow-2xl"
     >
       <div className="space-y-2">
         <h1
           id={titleId}
-          className="text-base font-semibold tracking-tight text-[#F5F5F5]"
+          className="text-base font-semibold tracking-tight text-foreground"
         >
           {title}
         </h1>
         <p
           id={descriptionId}
-          className="text-sm leading-relaxed text-[#A1A1AA]"
+          className="text-sm leading-relaxed text-muted-foreground"
         >
           {description}
         </p>

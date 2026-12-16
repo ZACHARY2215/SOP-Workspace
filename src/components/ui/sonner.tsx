@@ -1,22 +1,25 @@
 "use client";
 
 import { Toaster as SonnerToaster, type ToasterProps } from "sonner";
+import { useTheme } from "@/lib/theme";
 
 export function Toaster(props: ToasterProps) {
+  const { resolvedTheme, mounted } = useTheme();
+
   return (
     <SonnerToaster
-      theme="dark"
+      theme={mounted ? resolvedTheme : "system"}
       position="bottom-right"
       toastOptions={{
         style: {
-          background: "#171717",
-          border: "1px solid #2A2A2A",
-          color: "#F5F5F5",
+          background: "var(--surface)",
+          border: "1px solid var(--border)",
+          color: "var(--foreground)",
           borderRadius: "12px",
         },
         classNames: {
-          description: "text-[#A1A1AA]",
-          error: "border-red-500/40",
+          description: "text-muted-foreground",
+          error: "border-[var(--destructive-border)]",
           success: "border-emerald-500/35",
         },
       }}

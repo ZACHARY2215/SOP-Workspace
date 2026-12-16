@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import type { TeamMember } from "@/components/team/team-manager";
+import { recordAuditEvent } from "@/lib/audit/log";
 import { canManageTeam } from "@/lib/auth/permissions";
 import {
   createAdminClient,
@@ -96,7 +97,6 @@ export async function inviteTeamMemberAction(
     };
   }
 
-  // Assign the CEO-selected role explicitly via service role rather than client metadata
   const { data: profileRow, error: upsertError } = await admin
     .from("profiles")
     .upsert(
@@ -118,6 +118,15 @@ export async function inviteTeamMemberAction(
         "User invited, but failed to assign workspace role.",
     };
   }
+
+  await recordAuditEvent({
+    actorId: caller.userId,
+    action: "team.invited",
+    entityType: "team",
+    entityId: profileRow.id,
+    summary: `Invited ${email} as ${parsed.data.role.toUpperCase()}`,
+    metadata: { email, role: parsed.data.role },
+  });
 
   revalidatePath("/team");
   return {
@@ -157,7 +166,7 @@ export async function updateTeamMemberRoleAction(
   const admin = createAdminClient();
   const { data: targetProfile } = await admin
     .from("profiles")
-    .select("id, role")
+    .select("id, full_name, email, role")
     .eq("id", parsed.data.userId)
     .maybeSingle();
 
@@ -187,6 +196,18 @@ export async function updateTeamMemberRoleAction(
   if (updateError) {
     return { error: updateError.message };
   }
+
+  await recordAuditEvent({
+    actorId: caller.userId,
+    action: "team.role_updated",
+    entityType: "team",
+    entityId: parsed.data.userId,
+    summary: `Changed ${targetProfile.full_name || targetProfile.email || "member"} from ${String(targetProfile.role).toUpperCase()} to ${parsed.data.role.toUpperCase()}`,
+    metadata: {
+      previousRole: targetProfile.role,
+      nextRole: parsed.data.role,
+    },
+  });
 
   revalidatePath("/team");
   revalidatePath("/", "layout");

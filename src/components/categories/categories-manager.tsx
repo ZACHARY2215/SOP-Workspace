@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tooltip } from "@/components/ui/tooltip";
 import { categoryNameSchema } from "@/lib/validations/category";
 
 export interface CategoryWithCount {
@@ -169,10 +170,10 @@ export function CategoriesManager({
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 space-y-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#F5F5F5]">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Categories
         </h1>
-        <p className="text-sm text-[#A1A1AA]">
+        <p className="text-sm text-muted-foreground">
           Organize SOPs into departments or workflows. Every SOP requires a
           category.
         </p>
@@ -217,7 +218,7 @@ export function CategoriesManager({
           {createError && (
             <p
               id="create-category-error"
-              className="flex items-center gap-1.5 text-xs text-red-300"
+              className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
             >
               <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{createError}</span>
@@ -227,17 +228,17 @@ export function CategoriesManager({
       )}
 
       {categories.length === 0 ? (
-        <div className="rounded-2xl border border-[#2A2A2A] bg-[#171717] px-6 py-14 text-center space-y-2.5">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-[#2A2A2A] bg-[#1E1E1E]">
+        <div className="rounded-2xl border border-border bg-surface px-6 py-14 text-center space-y-2.5">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
             <FolderKanban
-              className="h-5 w-5 text-[#A1A1AA]"
+              className="h-5 w-5 text-muted-foreground"
               aria-hidden="true"
             />
           </div>
-          <h2 className="text-base font-medium text-[#F5F5F5]">
+          <h2 className="text-base font-medium text-foreground">
             No categories yet
           </h2>
-          <p className="mx-auto max-w-sm text-sm text-[#A1A1AA]">
+          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
             {canManage
               ? "Add your first category above before creating standard operating procedures."
               : "Categories created by Managers or the CEO will appear here."}
@@ -251,7 +252,7 @@ export function CategoriesManager({
             return (
               <li
                 key={cat.id}
-                className="flex items-center justify-between gap-4 rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-5 py-3.5"
+                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-elevated px-5 py-3.5"
               >
                 {isEditing ? (
                   <div className="flex flex-1 items-center gap-2">
@@ -276,7 +277,7 @@ export function CategoriesManager({
                           setEditingId(null);
                         }
                       }}
-                      className="h-9 bg-[#171717]"
+                      className="h-9 bg-surface"
                     />
                     <Button
                       type="button"
@@ -309,35 +310,39 @@ export function CategoriesManager({
                   <>
                     <div className="flex min-w-0 items-center gap-3">
                       <FolderKanban
-                        className="h-4 w-4 shrink-0 text-[#6366F1]"
+                        className="h-4 w-4 shrink-0 text-accent-indigo"
                         aria-hidden="true"
                       />
-                      <span className="truncate text-sm font-medium text-[#F5F5F5]">
+                      <span className="truncate text-sm font-medium text-foreground">
                         {cat.name}
                       </span>
-                      <span className="shrink-0 rounded-full border border-[#2A2A2A] bg-[#171717] px-2.5 py-0.5 text-xs tabular-nums text-[#A1A1AA]">
+                      <span className="shrink-0 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs tabular-nums text-muted-foreground">
                         {cat.sop_count} {cat.sop_count === 1 ? "SOP" : "SOPs"}
                       </span>
                     </div>
 
                     {canManage && (
                       <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => startEditing(cat)}
-                          aria-label={`Rename ${cat.name}`}
-                          className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-[#242424] hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => requestDelete(cat)}
-                          aria-label={`Delete ${cat.name}`}
-                          className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-red-500/10 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                        <Tooltip content="Rename category">
+                          <button
+                            type="button"
+                            onClick={() => startEditing(cat)}
+                            aria-label={`Rename ${cat.name}`}
+                            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Delete category">
+                          <button
+                            type="button"
+                            onClick={() => requestDelete(cat)}
+                            aria-label={`Delete ${cat.name}`}
+                            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </Tooltip>
                       </div>
                     )}
                   </>

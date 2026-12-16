@@ -3,13 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import {
+  getSignupPolicy,
+  isEmailAllowedForSignup,
+} from "@/lib/auth/signup-policy";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
+  forgotPasswordSchema,
   loginSchema,
   sanitizeRedirectPath,
   setPasswordSchema,
   signupSchema,
+  type ForgotPasswordInput,
   type LoginInput,
   type SetPasswordInput,
   type SignupInput,
@@ -19,6 +25,7 @@ export interface AuthActionResult {
   error?: string;
   requiresEmailConfirmation?: boolean;
   email?: string;
+  sent?: boolean;
 }
 
 async function getOrigin(): Promise<string> {
@@ -88,6 +95,23 @@ export async function signUpAction(
     };
   }
 
+  const policy = await getSignupPolicy();
+  if (!policy.allowed) {
+    return {
+      error:
+        "Self-signup is disabled for this workspace. Ask your CEO for an invitation.",
+    };
+  }
+
+  if (!isEmailAllowedForSignup(parsed.data.email, policy)) {
+    return {
+      error:
+        policy.mode === "domain_restricted"
+          ? `Signups are restricted to: ${policy.domains.map((d) => `@${d}`).join(", ")}`
+          : "Your email is not permitted to sign up.",
+    };
+  }
+
   const origin = await getOrigin();
   const supabase = await createClient();
 
@@ -113,6 +137,37 @@ export async function signUpAction(
 
   return {
     requiresEmailConfirmation: true,
+    email: parsed.data.email,
+  };
+}
+
+export async function requestPasswordResetAction(
+  values: ForgotPasswordInput
+): Promise<AuthActionResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error:
+        "Supabase is not configured yet. Add your project credentials to .env.local.",
+    };
+  }
+
+  const parsed = forgotPasswordSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Enter a valid email address.",
+    };
+  }
+
+  const origin = await getOrigin();
+  const supabase = await createClient();
+
+  await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo: `${origin}/auth/callback?type=recovery`,
+  });
+
+  // Always return neutral success to prevent email enumeration
+  return {
+    sent: true,
     email: parsed.data.email,
   };
 }
@@ -143,7 +198,7 @@ export async function setPasswordAction(
 
   if (!user) {
     return {
-      error: "Your session expired. Open the invite link again or sign in.",
+      error: "Your session expired. Open the reset or invite link again.",
     };
   }
 

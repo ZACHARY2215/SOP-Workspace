@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Clock,
+  Copy,
   FileText,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -14,10 +16,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
+import { duplicateSopAction } from "@/app/(workspace)/sops/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   canCreateOrEditSop,
   canDeleteSop,
@@ -62,7 +66,9 @@ export function DashboardFeed({
   const [sops, setSops] = useState<DashboardSop[]>(initialSops);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | SopStatus>("all");
   const [sopToDelete, setSopToDelete] = useState<DashboardSop | null>(null);
+  const [duplicatingSopId, setDuplicatingSopId] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
 
   const canCreateOrEdit = canCreateOrEditSop(userRole);
@@ -103,16 +109,20 @@ export function DashboardFeed({
       ) {
         return false;
       }
+      if (statusFilter !== "all" && sop.status !== statusFilter) {
+        return false;
+      }
       if (!query) return true;
       return (
         sop.title.toLowerCase().includes(query) ||
         sop.searchable_step_text.toLowerCase().includes(query)
       );
     });
-  }, [sops, searchQuery, selectedCategoryId]);
+  }, [sops, searchQuery, selectedCategoryId, statusFilter]);
 
   const groupedSections = useMemo(() => {
-    const hasQuery = searchQuery.trim().length > 0;
+    const hasQueryOrStatus =
+      searchQuery.trim().length > 0 || statusFilter !== "all";
     return categories
       .map((category) => ({
         category,
@@ -122,15 +132,37 @@ export function DashboardFeed({
         if (selectedCategoryId !== "all") {
           return section.category.id === selectedCategoryId;
         }
-        if (hasQuery) {
+        if (hasQueryOrStatus) {
           return section.items.length > 0;
         }
         return true;
       });
-  }, [categories, filteredSops, searchQuery, selectedCategoryId]);
+  }, [categories, filteredSops, searchQuery, selectedCategoryId, statusFilter]);
 
   const hasActiveFilters =
-    searchQuery.trim().length > 0 || selectedCategoryId !== "all";
+    searchQuery.trim().length > 0 ||
+    selectedCategoryId !== "all" ||
+    statusFilter !== "all";
+
+  const draftCount = useMemo(
+    () => sops.filter((s) => s.status === "draft").length,
+    [sops]
+  );
+
+  const handleDuplicate = async (sop: DashboardSop) => {
+    setDuplicatingSopId(sop.id);
+    const result = await duplicateSopAction(sop.id);
+    setDuplicatingSopId(null);
+
+    if (result.error || !result.sopId) {
+      toast.error(result.error ?? "Unable to duplicate SOP.");
+      return;
+    }
+
+    toast.success(`Duplicated "${sop.title}" as draft`);
+    router.push(`/sops/${result.sopId}/edit`);
+    router.refresh();
+  };
 
   const handleConfirmDelete = () => {
     if (!sopToDelete) return;
@@ -153,21 +185,21 @@ export function DashboardFeed({
 
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 space-y-8">
-      {/* Top Bar: Title + Search + Category Filter Pills */}
+      {/* Top Bar: Title + Search + Status & Category Filter Pills */}
       <header className="space-y-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-[#F5F5F5]">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               Workspace SOPs
             </h1>
-            <p className="text-sm text-[#A1A1AA]">
+            <p className="text-sm text-muted-foreground">
               Standard operating procedures organized by category.
             </p>
           </div>
 
           <div className="relative w-full sm:w-80">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -185,7 +217,7 @@ export function DashboardFeed({
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#A1A1AA] transition-colors hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -193,58 +225,97 @@ export function DashboardFeed({
           </div>
         </div>
 
-        {/* Category Filter Pills */}
-        <div
-          role="group"
-          aria-label="Filter by category"
-          className="flex items-center gap-2 overflow-x-auto pb-1"
-        >
-          <button
-            type="button"
-            aria-pressed={selectedCategoryId === "all"}
-            onClick={() => setSelectedCategoryId("all")}
-            className={cn(
-              "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer",
-              selectedCategoryId === "all"
-                ? "border-[#F5F5F5] bg-[#F5F5F5] text-[#0F0F0F]"
-                : "border-[#2A2A2A] bg-[#171717] text-[#A1A1AA] hover:border-[#3A3A3A] hover:text-[#F5F5F5]"
-            )}
+        {/* Category Filter Pills + Manager/CEO Status Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="Filter by category"
+            className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1"
           >
-            All ({sops.length})
-          </button>
+            <button
+              type="button"
+              aria-pressed={selectedCategoryId === "all"}
+              onClick={() => setSelectedCategoryId("all")}
+              className={cn(
+                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                selectedCategoryId === "all"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+              )}
+            >
+              All ({sops.length})
+            </button>
 
-          {categories.map((category) => {
-            const isSelected = selectedCategoryId === category.id;
-            return (
-              <button
-                key={category.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setSelectedCategoryId(category.id)}
-                className={cn(
-                  "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer",
-                  isSelected
-                    ? "border-[#F5F5F5] bg-[#F5F5F5] text-[#0F0F0F]"
-                    : "border-[#2A2A2A] bg-[#171717] text-[#A1A1AA] hover:border-[#3A3A3A] hover:text-[#F5F5F5]"
-                )}
-              >
-                {category.name}
-              </button>
-            );
-          })}
+            {categories.map((category) => {
+              const isSelected = selectedCategoryId === category.id;
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedCategoryId(category.id)}
+                  className={cn(
+                    "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                    isSelected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+                  )}
+                >
+                  {category.name}
+                </button>
+              );
+            })}
+          </div>
+
+          {canCreateOrEdit && sops.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter by status"
+              className="flex shrink-0 items-center rounded-xl border border-border bg-surface p-0.5 text-xs"
+            >
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "published", label: "Published" },
+                  { id: "draft", label: `Drafts (${draftCount})` },
+                ] as const
+              ).map((item) => {
+                const active = statusFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(item.id)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                      active
+                        ? "bg-surface-hover text-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Main Content (Category-Grouped Feed or Empty States) */}
+      {/* Main Content */}
       {sops.length === 0 && categories.length === 0 ? (
-        <div className="rounded-2xl border border-[#2A2A2A] bg-[#171717] px-6 py-16 text-center space-y-3">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#2A2A2A] bg-[#1E1E1E]">
-            <FileText className="h-5 w-5 text-[#A1A1AA]" aria-hidden="true" />
+        <div className="rounded-2xl border border-border bg-surface px-6 py-16 text-center space-y-3">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+            <FileText
+              className="h-5 w-5 text-muted-foreground"
+              aria-hidden="true"
+            />
           </div>
-          <h2 className="text-base font-medium text-[#F5F5F5]">
+          <h2 className="text-base font-medium text-foreground">
             Your workspace is empty
           </h2>
-          <p className="mx-auto max-w-sm text-sm text-[#A1A1AA]">
+          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
             {canCreateOrEdit
               ? "Create your first category and standard operating procedure to start documenting workflows."
               : "Published SOPs from your team will appear here once created."}
@@ -253,7 +324,7 @@ export function DashboardFeed({
             <div className="pt-2">
               <Link
                 href="/sops/new"
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-[#F5F5F5] px-5 text-sm font-medium text-[#0F0F0F] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>New SOP</span>
@@ -263,17 +334,20 @@ export function DashboardFeed({
         </div>
       ) : groupedSections.length === 0 ||
         (hasActiveFilters && filteredSops.length === 0) ? (
-        <div className="rounded-2xl border border-[#2A2A2A] bg-[#171717] px-6 py-16 text-center space-y-3">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#2A2A2A] bg-[#1E1E1E]">
-            <Search className="h-5 w-5 text-[#A1A1AA]" aria-hidden="true" />
+        <div className="rounded-2xl border border-border bg-surface px-6 py-16 text-center space-y-3">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+            <Search
+              className="h-5 w-5 text-muted-foreground"
+              aria-hidden="true"
+            />
           </div>
-          <h2 className="text-base font-medium text-[#F5F5F5]">
+          <h2 className="text-base font-medium text-foreground">
             No matching SOPs
           </h2>
-          <p className="mx-auto max-w-sm text-sm text-[#A1A1AA]">
+          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
             {searchQuery.trim()
               ? `No procedures matched "${searchQuery.trim()}". Try another keyword or clear your filters.`
-              : "No SOPs exist in this category yet."}
+              : "No SOPs match the selected filter."}
           </p>
           <div className="pt-2 flex items-center justify-center gap-2.5">
             {hasActiveFilters && (
@@ -283,6 +357,7 @@ export function DashboardFeed({
                 onClick={() => {
                   setSearchQuery("");
                   setSelectedCategoryId("all");
+                  setStatusFilter("all");
                 }}
               >
                 Clear filters
@@ -291,7 +366,7 @@ export function DashboardFeed({
             {canCreateOrEdit && !searchQuery.trim() && (
               <Link
                 href="/sops/new"
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-[#F5F5F5] px-4 text-sm font-medium text-[#0F0F0F] transition-colors hover:bg-white"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>New SOP</span>
@@ -305,17 +380,17 @@ export function DashboardFeed({
             <section key={category.id} className="space-y-3.5">
               {/* Category Header with Full-Width Horizontal Divider Line */}
               <div className="flex items-center gap-4">
-                <h2 className="shrink-0 text-sm font-medium text-[#F5F5F5]">
+                <h2 className="shrink-0 text-sm font-medium text-foreground">
                   {category.name}
                 </h2>
-                <div className="h-px flex-1 bg-[#2A2A2A]" aria-hidden="true" />
-                <span className="shrink-0 text-xs tabular-nums text-[#A1A1AA]">
+                <div className="h-px flex-1 bg-border" aria-hidden="true" />
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                   {items.length} {items.length === 1 ? "SOP" : "SOPs"}
                 </span>
               </div>
 
               {items.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#2A2A2A] px-5 py-4 text-xs text-[#A1A1AA]">
+                <div className="rounded-xl border border-dashed border-border px-5 py-4 text-xs text-muted-foreground">
                   No SOPs in this category yet.
                 </div>
               ) : (
@@ -326,17 +401,18 @@ export function DashboardFeed({
                       sop.created_by,
                       currentUserId
                     );
+                    const isDuplicatingThis = duplicatingSopId === sop.id;
 
                     return (
                       <li
                         key={sop.id}
-                        className="group relative flex flex-col justify-between gap-3 rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-5 py-4 transition-[background-color,border-color,transform] duration-150 hover:-translate-y-[1px] hover:border-[#3A3A3A] hover:bg-[#242424] sm:flex-row sm:items-center"
+                        className="group relative flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface-elevated px-5 py-4 transition-[background-color,border-color,transform] duration-150 hover:-translate-y-[1px] hover:border-border-strong hover:bg-surface-hover sm:flex-row sm:items-center"
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
                               href={`/sops/${sop.id}`}
-                              className="truncate text-[15px] font-medium text-[#F5F5F5] focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-[#6366F1]"
+                              className="truncate text-[15px] font-medium text-foreground focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
                             >
                               {sop.title}
                             </Link>
@@ -345,7 +421,7 @@ export function DashboardFeed({
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#A1A1AA]">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                             <span>By {sop.author_name}</span>
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-1">
@@ -356,32 +432,62 @@ export function DashboardFeed({
                         </div>
 
                         <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
-                          <span className="rounded-full border border-[#2A2A2A] bg-[#171717] px-2.5 py-1 text-xs font-medium tabular-nums text-[#A1A1AA]">
+                          <span className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
                             {sop.step_count}{" "}
                             {sop.step_count === 1 ? "step" : "steps"}
                           </span>
 
                           {canCreateOrEdit && (
                             <div className="flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                              <Link
-                                href={`/sops/${sop.id}/edit`}
-                                aria-label={`Edit ${sop.title}`}
-                                className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-[#2A2A2E] hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
-                              >
-                                <Pencil className="h-4 w-4" aria-hidden="true" />
-                              </Link>
-                              {showDelete && (
+                              <Tooltip content="Duplicate as draft">
                                 <button
                                   type="button"
-                                  onClick={() => setSopToDelete(sop)}
-                                  aria-label={`Delete ${sop.title}`}
-                                  className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-red-500/10 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
+                                  disabled={isDuplicatingThis}
+                                  onClick={() => handleDuplicate(sop)}
+                                  aria-label={`Duplicate ${sop.title}`}
+                                  className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                                 >
-                                  <Trash2
+                                  {isDuplicatingThis ? (
+                                    <Loader2
+                                      className="h-4 w-4 animate-spin"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Copy
+                                      className="h-4 w-4"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              </Tooltip>
+
+                              <Tooltip content="Edit SOP">
+                                <Link
+                                  href={`/sops/${sop.id}/edit`}
+                                  aria-label={`Edit ${sop.title}`}
+                                  className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <Pencil
                                     className="h-4 w-4"
                                     aria-hidden="true"
                                   />
-                                </button>
+                                </Link>
+                              </Tooltip>
+
+                              {showDelete && (
+                                <Tooltip content="Delete SOP">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSopToDelete(sop)}
+                                    aria-label={`Delete ${sop.title}`}
+                                    className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                                  >
+                                    <Trash2
+                                      className="h-4 w-4"
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+                                </Tooltip>
                               )}
                             </div>
                           )}

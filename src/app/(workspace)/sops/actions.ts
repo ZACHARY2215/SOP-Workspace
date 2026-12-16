@@ -1,10 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { recordAuditEvent } from "@/lib/audit/log";
 import { canCreateOrEditSop } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types/database";
-import { saveSopSchema, type SaveSopPayload } from "@/lib/validations/sop";
+import {
+  saveSopSchema,
+  uuidSchema,
+  type SaveSopPayload,
+} from "@/lib/validations/sop";
 
 export async function saveSopAction(
   rawPayload: SaveSopPayload
@@ -68,10 +73,18 @@ export async function saveSopAction(
       .insert(stepRows);
 
     if (insertStepsError) {
-      // Roll back orphaned SOP header if step insertion fails
       await supabase.from("sops").delete().eq("id", sopId);
       return { error: insertStepsError.message };
     }
+
+    await recordAuditEvent({
+      actorId: user.id,
+      action: "sop.created",
+      entityType: "sop",
+      entityId: sopId,
+      summary: `Created SOP "${title}" (${status})`,
+      metadata: { status, stepCount: steps.length },
+    });
   } else {
     const { data: updatedSop, error: updateSopError } = await supabase
       .from("sops")
@@ -130,9 +143,17 @@ export async function saveSopAction(
         return { error: deleteStaleError.message };
       }
     }
+
+    await recordAuditEvent({
+      actorId: user.id,
+      action: "sop.updated",
+      entityType: "sop",
+      entityId: sopId,
+      summary: `Updated SOP "${title}" (${status})`,
+      metadata: { status, stepCount: steps.length },
+    });
   }
 
-  // Clean up any replaced or removed images belonging strictly to this SOP
   const safeRemovedPaths = removedImagePaths.filter(
     (path) => path.startsWith(`${sopId}/`) && !path.includes("..")
   );
@@ -140,10 +161,130 @@ export async function saveSopAction(
     await supabase.storage.from("sop-images").remove(safeRemovedPaths);
   }
 
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   revalidatePath("/categories");
   revalidatePath(`/sops/${sopId}`);
   revalidatePath(`/sops/${sopId}/edit`);
 
   return { sopId };
+}
+
+export async function duplicateSopAction(
+  sourceSopId: string
+): Promise<{ sopId?: string; error?: string }> {
+  if (!uuidSchema.safeParse(sourceSopId).success) {
+    return { error: "Invalid SOP identifier." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Your session expired. Sign in again." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const role = (profile?.role ?? "worker") as UserRole;
+  if (!canCreateOrEditSop(role)) {
+    return { error: "Only Managers and CEOs can duplicate SOPs." };
+  }
+
+  const [{ data: sourceSop }, { data: sourceSteps }] = await Promise.all([
+    supabase
+      .from("sops")
+      .select("id, title, category_id")
+      .eq("id", sourceSopId)
+      .maybeSingle(),
+    supabase
+      .from("sop_steps")
+      .select("id, step_order, title, description, image_path")
+      .eq("sop_id", sourceSopId)
+      .order("step_order", { ascending: true }),
+  ]);
+
+  if (!sourceSop) {
+    return { error: "Source SOP not found." };
+  }
+
+  const newSopId = crypto.randomUUID();
+  const copyTitle = `${sourceSop.title} (Copy)`.slice(0, 200);
+
+  const { error: insertSopError } = await supabase.from("sops").insert({
+    id: newSopId,
+    title: copyTitle,
+    category_id: sourceSop.category_id,
+    status: "draft",
+    created_by: user.id,
+  });
+
+  if (insertSopError) {
+    return { error: insertSopError.message };
+  }
+
+  const stepsToClone = sourceSteps ?? [];
+  const newSteps = [];
+  const copiedStoragePaths: string[] = [];
+
+  for (let i = 0; i < stepsToClone.length; i++) {
+    const srcStep = stepsToClone[i];
+    const newStepId = crypto.randomUUID();
+    let newImagePath: string | null = null;
+
+    if (srcStep.image_path) {
+      const ext = srcStep.image_path.split(".").pop() || "png";
+      const targetPath = `${newSopId}/${newStepId}.${ext}`;
+      const { error: copyError } = await supabase.storage
+        .from("sop-images")
+        .copy(srcStep.image_path, targetPath);
+
+      if (!copyError) {
+        newImagePath = targetPath;
+        copiedStoragePaths.push(targetPath);
+      }
+    }
+
+    newSteps.push({
+      id: newStepId,
+      sop_id: newSopId,
+      step_order: i,
+      title: srcStep.title,
+      description: srcStep.description,
+      image_path: newImagePath,
+    });
+  }
+
+  if (newSteps.length > 0) {
+    const { error: stepsError } = await supabase
+      .from("sop_steps")
+      .insert(newSteps);
+
+    if (stepsError) {
+      await supabase.from("sops").delete().eq("id", newSopId);
+      if (copiedStoragePaths.length > 0) {
+        await supabase.storage.from("sop-images").remove(copiedStoragePaths);
+      }
+      return { error: stepsError.message };
+    }
+  }
+
+  await recordAuditEvent({
+    actorId: user.id,
+    action: "sop.duplicated",
+    entityType: "sop",
+    entityId: newSopId,
+    summary: `Duplicated "${sourceSop.title}" as draft`,
+    metadata: { sourceSopId },
+  });
+
+  revalidatePath("/", "layout");
+  revalidatePath("/categories");
+
+  return { sopId: newSopId };
 }

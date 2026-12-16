@@ -1,0 +1,36 @@
+"use client";
+
+import Link, { useLinkStatus, type LinkProps } from "next/link";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+function NavStatusIndicator() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <Loader2
+      className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground"
+      aria-hidden="true"
+    />
+  );
+}
+
+interface NavLinkProps extends LinkProps {
+  className?: string;
+  children: React.ReactNode;
+  "aria-current"?: "page" | undefined;
+  "aria-label"?: string;
+}
+
+export function NavLink({
+  className,
+  children,
+  ...props
+}: NavLinkProps) {
+  return (
+    <Link {...props} className={cn("group", className)}>
+      {children}
+      <NavStatusIndicator />
+    </Link>
+  );
+}

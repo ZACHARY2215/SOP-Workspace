@@ -17,6 +17,10 @@ export const signupSchema = z.object({
     .min(8, "Password must be at least 8 characters."),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+});
+
 export const setPasswordSchema = z.object({
   password: z
     .string()
@@ -25,6 +29,7 @@ export const setPasswordSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SignupInput = z.infer<typeof signupSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type SetPasswordInput = z.infer<typeof setPasswordSchema>;
 
 export function sanitizeRedirectPath(next?: string | null): string {

@@ -1,18 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, FolderPlus, Loader2, Plus } from "lucide-react";
+import {
+  AlertCircle,
+  FolderPlus,
+  HelpCircle,
+  Loader2,
+  Plus,
+} from "lucide-react";
 import { toast } from "sonner";
 import { saveSopAction } from "@/app/(workspace)/sops/actions";
 import { CreateCategoryDialog } from "@/components/sops/create-category-dialog";
+import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import {
   StepBuilderCard,
   type EditableStep,
 } from "@/components/sops/step-builder-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { LoadedSop } from "@/lib/sops/queries";
 import { createClient } from "@/lib/supabase/client";
 import type { Category, SopStatus } from "@/lib/types/database";
@@ -21,6 +29,8 @@ import {
   getExtensionForMimeType,
   saveSopSchema,
 } from "@/lib/validations/sop";
+
+const BUILDER_TOUR_KEY = "sop_builder_tour_done";
 
 interface SopBuilderProps {
   categories: { id: string; name: string }[];
@@ -68,7 +78,10 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
     stepErrors: {},
   });
   const [savingStatus, setSavingStatus] = useState<SopStatus | null>(null);
+  const [saveStage, setSaveStage] = useState<string>("");
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const categorySelectRef = useRef<HTMLSelectElement>(null);
@@ -96,6 +109,30 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
     };
   }, []);
 
+  // Auto-open guided 4-step tour once on /sops/new for first-time authors
+  useEffect(() => {
+    if (isEdit) return;
+    try {
+      const done = localStorage.getItem(BUILDER_TOUR_KEY);
+      if (!done) {
+        setTourStep(1);
+      }
+    } catch {
+      // Ignore unavailable storage
+    }
+  }, [isEdit]);
+
+  // Warn before unloading tab when edits haven't been saved
+  useEffect(() => {
+    if (!isDirty || savingStatus !== null) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty, savingStatus]);
+
   useEffect(() => {
     if (lastAddedStepIdRef.current) {
       const target = stepTitleRefs.current[lastAddedStepIdRef.current];
@@ -105,6 +142,29 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       lastAddedStepIdRef.current = null;
     }
   }, [steps.length]);
+
+  const finishTour = useCallback(() => {
+    setTourStep(null);
+    try {
+      localStorage.setItem(BUILDER_TOUR_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const advanceTour = useCallback(() => {
+    setTourStep((prev) => {
+      if (prev === null || prev >= 4) {
+        try {
+          localStorage.setItem(BUILDER_TOUR_KEY, "1");
+        } catch {
+          // Ignore storage errors
+        }
+        return null;
+      }
+      return prev + 1;
+    });
+  }, []);
 
   const revokeIfBlobUrl = (url: string | null) => {
     if (url && url.startsWith("blob:")) {
@@ -117,9 +177,11 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
     const nextStep = createEmptyStep();
     lastAddedStepIdRef.current = nextStep.id;
     setSteps((prev) => [...prev, nextStep]);
+    setIsDirty(true);
   };
 
   const handleUpdateStepTitle = (stepId: string, value: string) => {
+    setIsDirty(true);
     setSteps((prev) =>
       prev.map((step) =>
         step.id === stepId ? { ...step, title: value } : step
@@ -135,6 +197,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   };
 
   const handleUpdateStepDescription = (stepId: string, value: string) => {
+    setIsDirty(true);
     setSteps((prev) =>
       prev.map((step) =>
         step.id === stepId ? { ...step, description: value } : step
@@ -145,6 +208,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   const handleSelectImage = (stepId: string, file: File) => {
     const objectUrl = URL.createObjectURL(file);
     objectUrlsRef.current.add(objectUrl);
+    setIsDirty(true);
 
     setSteps((prev) =>
       prev.map((step) => {
@@ -160,6 +224,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   };
 
   const handleRemoveImage = (stepId: string) => {
+    setIsDirty(true);
     setSteps((prev) =>
       prev.map((step) => {
         if (step.id !== stepId) return step;
@@ -177,6 +242,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   const handleMoveStep = (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= steps.length) return;
+    setIsDirty(true);
 
     setSteps((prev) => {
       const next = [...prev];
@@ -191,6 +257,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       toast.error("An SOP must include at least one step.");
       return;
     }
+    setIsDirty(true);
 
     setSteps((prev) => {
       const target = prev.find((step) => step.id === stepId);
@@ -200,6 +267,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   };
 
   const handleCategoryCreated = (newCategory: Category) => {
+    setIsDirty(true);
     setAvailableCategories((prev) => {
       if (prev.some((c) => c.id === newCategory.id)) return prev;
       return [...prev, { id: newCategory.id, name: newCategory.name }].sort(
@@ -211,152 +279,191 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
     router.refresh();
   };
 
-  const handleSave = async (targetStatus: SopStatus) => {
-    const targetSopId = initialSop?.id ?? crypto.randomUUID();
+  const handleSave = useCallback(
+    async (targetStatus: SopStatus) => {
+      if (savingStatus !== null) return;
+      const targetSopId = initialSop?.id ?? crypto.randomUUID();
 
-    const preValidation = saveSopSchema.safeParse({
-      sopId: targetSopId,
-      isEdit,
-      title,
-      categoryId,
-      status: targetStatus,
-      steps: steps.map((step) => ({
-        id: step.id,
-        title: step.title,
-        description: step.description,
-        imagePath: step.imagePath,
-      })),
-    });
-
-    if (!preValidation.success) {
-      const nextErrors: ValidationErrors = { stepErrors: {} };
-      for (const issue of preValidation.error.issues) {
-        if (issue.path[0] === "title" && !nextErrors.title) {
-          nextErrors.title = issue.message;
-        } else if (issue.path[0] === "categoryId" && !nextErrors.categoryId) {
-          nextErrors.categoryId = issue.message;
-        } else if (
-          issue.path[0] === "steps" &&
-          typeof issue.path[1] === "number"
-        ) {
-          const step = steps[issue.path[1]];
-          if (step && !nextErrors.stepErrors[step.id]) {
-            nextErrors.stepErrors[step.id] = issue.message;
-          }
-        }
-      }
-
-      setValidationErrors(nextErrors);
-      const firstMessage =
-        preValidation.error.issues[0]?.message ??
-        "Complete the required fields before saving.";
-      toast.error(firstMessage);
-
-      if (nextErrors.title) {
-        titleInputRef.current?.focus();
-      } else if (nextErrors.categoryId) {
-        categorySelectRef.current?.focus();
-      } else {
-        const firstBadStep = steps.find((s) => nextErrors.stepErrors[s.id]);
-        if (firstBadStep) {
-          stepTitleRefs.current[firstBadStep.id]?.focus();
-        }
-      }
-      return;
-    }
-
-    setValidationErrors({ stepErrors: {} });
-    setSavingStatus(targetStatus);
-
-    const supabase = createClient();
-    const newlyUploadedPaths: string[] = [];
-
-    try {
-      const resolvedSteps = [];
-      for (const step of steps) {
-        let finalImagePath = step.imagePath;
-
-        if (step.pendingFile) {
-          const ext = getExtensionForMimeType(step.pendingFile.type);
-          const objectPath = `${targetSopId}/${step.id}.${ext}`;
-
-          const { error: uploadError } = await supabase.storage
-            .from("sop-images")
-            .upload(objectPath, step.pendingFile, {
-              upsert: true,
-              contentType: step.pendingFile.type,
-            });
-
-          if (uploadError) {
-            throw new Error(
-              `Image upload failed for "${step.title.trim() || "step"}": ${uploadError.message}`
-            );
-          }
-
-          if (objectPath !== step.imagePath) {
-            newlyUploadedPaths.push(objectPath);
-          }
-          finalImagePath = objectPath;
-        }
-
-        resolvedSteps.push({
-          id: step.id,
-          title: step.title.trim(),
-          description: step.description.trim(),
-          imagePath: finalImagePath,
-        });
-      }
-
-      const retainedPaths = new Set(
-        resolvedSteps
-          .map((step) => step.imagePath)
-          .filter((path): path is string => Boolean(path))
-      );
-
-      const removedImagePaths = initialImagePaths.filter(
-        (path) => !retainedPaths.has(path)
-      );
-
-      const result = await saveSopAction({
+      const preValidation = saveSopSchema.safeParse({
         sopId: targetSopId,
         isEdit,
-        title: title.trim(),
+        title,
         categoryId,
         status: targetStatus,
-        steps: resolvedSteps,
-        removedImagePaths,
+        steps: steps.map((step) => ({
+          id: step.id,
+          title: step.title,
+          description: step.description,
+          imagePath: step.imagePath,
+        })),
       });
 
-      if (result.error || !result.sopId) {
-        if (newlyUploadedPaths.length > 0) {
-          await supabase.storage.from("sop-images").remove(newlyUploadedPaths);
+      if (!preValidation.success) {
+        const nextErrors: ValidationErrors = { stepErrors: {} };
+        for (const issue of preValidation.error.issues) {
+          if (issue.path[0] === "title" && !nextErrors.title) {
+            nextErrors.title = issue.message;
+          } else if (issue.path[0] === "categoryId" && !nextErrors.categoryId) {
+            nextErrors.categoryId = issue.message;
+          } else if (
+            issue.path[0] === "steps" &&
+            typeof issue.path[1] === "number"
+          ) {
+            const step = steps[issue.path[1]];
+            if (step && !nextErrors.stepErrors[step.id]) {
+              nextErrors.stepErrors[step.id] = issue.message;
+            }
+          }
         }
-        toast.error(result.error ?? "Unable to save SOP.");
-        setSavingStatus(null);
+
+        setValidationErrors(nextErrors);
+        const firstMessage =
+          preValidation.error.issues[0]?.message ??
+          "Complete the required fields before saving.";
+        toast.error(firstMessage);
+
+        if (nextErrors.title) {
+          titleInputRef.current?.focus();
+        } else if (nextErrors.categoryId) {
+          categorySelectRef.current?.focus();
+        } else {
+          const firstBadStep = steps.find((s) => nextErrors.stepErrors[s.id]);
+          if (firstBadStep) {
+            stepTitleRefs.current[firstBadStep.id]?.focus();
+          }
+        }
         return;
       }
 
-      toast.success(
-        targetStatus === "draft"
-          ? "Draft saved"
-          : isEdit
-            ? "SOP updated"
-            : "SOP published"
-      );
-      router.push(`/sops/${result.sopId}`);
-      router.refresh();
-    } catch (error) {
-      if (newlyUploadedPaths.length > 0) {
-        await supabase.storage.from("sop-images").remove(newlyUploadedPaths);
+      setValidationErrors({ stepErrors: {} });
+      setSavingStatus(targetStatus);
+
+      const pendingImagesTotal = steps.filter((s) => s.pendingFile).length;
+      let uploadedCount = 0;
+
+      const supabase = createClient();
+      const newlyUploadedPaths: string[] = [];
+
+      try {
+        const resolvedSteps = [];
+        for (const step of steps) {
+          let finalImagePath = step.imagePath;
+
+          if (step.pendingFile) {
+            uploadedCount += 1;
+            setSaveStage(
+              `Uploading image ${uploadedCount} of ${pendingImagesTotal}...`
+            );
+            const ext = getExtensionForMimeType(step.pendingFile.type);
+            const objectPath = `${targetSopId}/${step.id}.${ext}`;
+
+            const { error: uploadError } = await supabase.storage
+              .from("sop-images")
+              .upload(objectPath, step.pendingFile, {
+                upsert: true,
+                contentType: step.pendingFile.type,
+              });
+
+            if (uploadError) {
+              throw new Error(
+                `Image upload failed for "${step.title.trim() || "step"}": ${uploadError.message}`
+              );
+            }
+
+            if (objectPath !== step.imagePath) {
+              newlyUploadedPaths.push(objectPath);
+            }
+            finalImagePath = objectPath;
+          }
+
+          resolvedSteps.push({
+            id: step.id,
+            title: step.title.trim(),
+            description: step.description.trim(),
+            imagePath: finalImagePath,
+          });
+        }
+
+        setSaveStage("Saving SOP...");
+
+        const retainedPaths = new Set(
+          resolvedSteps
+            .map((step) => step.imagePath)
+            .filter((path): path is string => Boolean(path))
+        );
+
+        const removedImagePaths = initialImagePaths.filter(
+          (path) => !retainedPaths.has(path)
+        );
+
+        const result = await saveSopAction({
+          sopId: targetSopId,
+          isEdit,
+          title: title.trim(),
+          categoryId,
+          status: targetStatus,
+          steps: resolvedSteps,
+          removedImagePaths,
+        });
+
+        if (result.error || !result.sopId) {
+          if (newlyUploadedPaths.length > 0) {
+            await supabase.storage
+              .from("sop-images")
+              .remove(newlyUploadedPaths);
+          }
+          toast.error(result.error ?? "Unable to save SOP.");
+          setSavingStatus(null);
+          setSaveStage("");
+          return;
+        }
+
+        setIsDirty(false);
+        toast.success(
+          targetStatus === "draft"
+            ? "Draft saved"
+            : isEdit
+              ? "SOP updated"
+              : "SOP published"
+        );
+        router.push(`/sops/${result.sopId}`);
+        router.refresh();
+      } catch (error) {
+        if (newlyUploadedPaths.length > 0) {
+          await supabase.storage.from("sop-images").remove(newlyUploadedPaths);
+        }
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Unable to save SOP right now."
+        );
+        setSavingStatus(null);
+        setSaveStage("");
       }
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to save SOP right now."
-      );
-      setSavingStatus(null);
-    }
-  };
+    },
+    [
+      categoryId,
+      initialImagePaths,
+      initialSop?.id,
+      isEdit,
+      router,
+      savingStatus,
+      steps,
+      title,
+    ]
+  );
+
+  // Cmd+S / Ctrl+S saves current SOP as draft
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void handleSave("draft");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleSave]);
 
   const isSaving = savingStatus !== null;
   const cancelHref = initialSop ? `/sops/${initialSop.id}` : "/";
@@ -364,9 +471,9 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   return (
     <div className="flex min-h-full flex-col">
       {/* Sticky Top Bar */}
-      <div className="sticky top-14 z-20 border-b border-[#2A2A2A] bg-[#0F0F0F]/92 px-4 py-3.5 backdrop-blur-md sm:px-8 md:top-0">
+      <div className="sticky top-14 z-20 border-b border-border bg-background/92 px-4 py-3.5 backdrop-blur-md sm:px-8 md:top-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <label htmlFor="sop-title-input" className="sr-only">
                 SOP Title
@@ -378,6 +485,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 value={title}
                 disabled={isSaving}
                 onChange={(event) => {
+                  setIsDirty(true);
                   setTitle(event.target.value);
                   if (validationErrors.title) {
                     setValidationErrors((prev) => ({
@@ -403,6 +511,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 value={categoryId}
                 disabled={isSaving}
                 onChange={(event) => {
+                  setIsDirty(true);
                   setCategoryId(event.target.value);
                   if (validationErrors.categoryId) {
                     setValidationErrors((prev) => ({
@@ -413,10 +522,10 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 }}
                 aria-invalid={validationErrors.categoryId ? "true" : "false"}
                 className={cn(
-                  "h-10 min-w-[190px] max-w-[240px] rounded-xl border bg-[#1E1E1E] px-3.5 text-sm text-[#F5F5F5] transition-colors focus-visible:outline-none focus-visible:border-[#6366F1] focus-visible:ring-2 focus-visible:ring-[#6366F1]/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+                  "h-10 min-w-[190px] max-w-[240px] rounded-xl border bg-surface-elevated px-3.5 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
                   validationErrors.categoryId
                     ? "border-red-500/80"
-                    : "border-[#2A2A2A]"
+                    : "border-border"
                 )}
               >
                 <option value="">Select category *</option>
@@ -427,25 +536,53 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 ))}
               </select>
 
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon"
-                disabled={isSaving}
-                onClick={() => setCategoryDialogOpen(true)}
-                aria-label="Create new category"
-                title="Create new category"
-                className="h-10 w-10"
-              >
-                <FolderPlus className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              <Tooltip content="Create new category" side="bottom">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  disabled={isSaving}
+                  onClick={() => setCategoryDialogOpen(true)}
+                  aria-label="Create new category"
+                  className="h-10 w-10"
+                >
+                  <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             </div>
+
+            {tourStep === 1 && (
+              <SopCoachmark
+                title="1. Title & category"
+                description="Give your SOP a clear title and pick a required category — or click the folder button to create one inline."
+                stepIndex={1}
+                totalSteps={4}
+                arrowSide="top"
+                onNext={advanceTour}
+                onSkip={finishTour}
+                className="sm:absolute sm:left-0 sm:top-full sm:mt-2.5"
+              />
+            )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2">
+          <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <Tooltip content="Show builder tips (Cmd+S saves draft)" side="bottom">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isSaving}
+                onClick={() => setTourStep(1)}
+                className="h-10 px-2.5 text-xs"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Guide</span>
+              </Button>
+            </Tooltip>
+
             <Link
               href={cancelHref}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-4 text-sm font-medium text-[#F5F5F5] transition-colors hover:bg-[#242424] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-border bg-surface-elevated px-4 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Cancel
             </Link>
@@ -459,7 +596,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               {savingStatus === "draft" ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Saving...</span>
+                  <span>{saveStage || "Saving..."}</span>
                 </>
               ) : (
                 "Save Draft"
@@ -475,7 +612,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               {savingStatus === "published" ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Saving...</span>
+                  <span>{saveStage || "Publishing..."}</span>
                 </>
               ) : isEdit && initialSop?.status === "published" ? (
                 "Save Changes"
@@ -483,11 +620,24 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 "Publish SOP"
               )}
             </Button>
+
+            {tourStep === 4 && (
+              <SopCoachmark
+                title="4. Draft or Publish"
+                description="Save Draft hides this SOP from workers while you work (or press Cmd+S). Publish SOP makes it live for the team."
+                stepIndex={4}
+                totalSteps={4}
+                arrowSide="top"
+                onNext={finishTour}
+                onSkip={finishTour}
+                className="sm:absolute sm:right-0 sm:top-full sm:mt-2.5"
+              />
+            )}
           </div>
         </div>
 
         {(validationErrors.title || validationErrors.categoryId) && (
-          <div className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-4 text-xs text-red-300">
+          <div className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-4 text-xs text-[var(--destructive-text)]">
             {validationErrors.title && (
               <span className="inline-flex items-center gap-1.5">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -514,6 +664,9 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
             total={steps.length}
             titleError={validationErrors.stepErrors[step.id]}
             disabled={isSaving}
+            showImageCoachmark={tourStep === 2 && index === 0}
+            onCoachmarkNext={advanceTour}
+            onCoachmarkSkip={finishTour}
             titleInputRef={(el) => {
               stepTitleRefs.current[step.id] = el;
             }}
@@ -530,7 +683,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         ))}
 
         {/* Full-Width Horizontal Divider + Centered "+ Add Step" Button */}
-        <div className="pt-2">
+        <div className="relative pt-2">
           <button
             type="button"
             disabled={isSaving}
@@ -539,17 +692,30 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
           >
             <span
               aria-hidden="true"
-              className="h-px flex-1 bg-[#2A2A2A] transition-colors group-hover:bg-[#3F3F46]"
+              className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
             />
-            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#2A2A2A] bg-[#171717] px-4 py-2 text-sm font-medium text-[#F5F5F5] transition-[background-color,border-color,transform] group-hover:border-[#3A3A3A] group-hover:bg-[#242424] group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-[#6366F1]">
-              <Plus className="h-4 w-4 text-[#6366F1]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-[background-color,border-color,transform] group-hover:border-border-strong group-hover:bg-surface-hover group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring">
+              <Plus className="h-4 w-4 text-accent-indigo" aria-hidden="true" />
               <span>Add Step</span>
             </span>
             <span
               aria-hidden="true"
-              className="h-px flex-1 bg-[#2A2A2A] transition-colors group-hover:bg-[#3F3F46]"
+              className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
             />
           </button>
+
+          {tourStep === 3 && (
+            <SopCoachmark
+              title="3. Stack steps in order"
+              description="Click + Add Step to append the next instruction card and auto-focus its title. Reorder steps anytime with the arrows."
+              stepIndex={3}
+              totalSteps={4}
+              arrowSide="top"
+              onNext={advanceTour}
+              onSkip={finishTour}
+              className="mx-auto mt-2"
+            />
+          )}
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { recordAuditEvent } from "@/lib/audit/log";
 import { canDeleteSop } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types/database";
@@ -26,7 +27,7 @@ export async function deleteSopAction(
         .maybeSingle(),
       supabase
         .from("sops")
-        .select("id, created_by")
+        .select("id, title, created_by")
         .eq("id", sopId)
         .maybeSingle(),
       supabase
@@ -61,7 +62,15 @@ export async function deleteSopAction(
     await supabase.storage.from("sop-images").remove(imagePaths);
   }
 
-  revalidatePath("/");
+  await recordAuditEvent({
+    actorId: user.id,
+    action: "sop.deleted",
+    entityType: "sop",
+    entityId: sopId,
+    summary: `Deleted SOP "${sop.title}"`,
+  });
+
+  revalidatePath("/", "layout");
   revalidatePath("/categories");
   return {};
 }

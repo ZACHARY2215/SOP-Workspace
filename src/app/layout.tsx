@@ -19,14 +19,24 @@ export const metadata: Metadata = {
   description: "Internal standard operating procedures workspace",
 };
 
+const themeInitScript = `(function(){try{var v=localStorage.getItem("color-scheme");if(v==="light"||v==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute("content",v);}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={cn("dark", geistSans.variable, geistMono.variable)}>
-      <body className="min-h-[100dvh] bg-[#0F0F0F] font-sans text-[#F5F5F5] antialiased">
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn(geistSans.variable, geistMono.variable)}
+    >
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-[100dvh] bg-background font-sans text-foreground antialiased">
         {children}
         <Toaster />
       </body>

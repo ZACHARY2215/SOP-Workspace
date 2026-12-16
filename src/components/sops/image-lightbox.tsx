@@ -30,7 +30,6 @@ export function ImageLightbox({
     }
   }, [isOpen]);
 
-  // Fallback light-dismiss for browsers without <dialog closedby="any">
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -72,7 +71,7 @@ export function ImageLightbox({
       aria-label={caption ? `Full preview: ${caption}` : "Full step image preview"}
       onClose={onClose}
       {...({ closedby: "any" } as Record<string, string>)}
-      className="m-auto max-h-[94dvh] max-w-[94vw] overflow-visible bg-transparent p-0 text-[#F5F5F5] outline-none"
+      className="m-auto max-h-[94dvh] max-w-[94vw] overflow-visible bg-transparent p-0 text-foreground outline-none"
     >
       {imageUrl && (
         <div className="relative flex flex-col items-center gap-3">
@@ -82,7 +81,7 @@ export function ImageLightbox({
             autoFocus
             onClick={onClose}
             aria-label="Close image preview"
-            className="self-end rounded-full border border-[#2A2A2A] bg-[#171717] p-2.5 text-[#A1A1AA] shadow-xl transition-colors hover:bg-[#242424] hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
+            className="self-end rounded-full border border-border bg-surface p-2.5 text-muted-foreground shadow-xl transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -91,11 +90,11 @@ export function ImageLightbox({
           <img
             src={imageUrl}
             alt={caption || "Step visual full preview"}
-            className="max-h-[82dvh] max-w-[90vw] rounded-2xl border border-[#2A2A2A] bg-[#0F0F0F] object-contain shadow-2xl"
+            className="max-h-[82dvh] max-w-[90vw] rounded-2xl border border-border bg-background object-contain shadow-2xl"
           />
 
           {caption && (
-            <p className="max-w-xl rounded-full border border-[#2A2A2A] bg-[#171717]/95 px-4 py-1.5 text-center text-xs text-[#A1A1AA]">
+            <p className="max-w-xl rounded-full border border-border bg-surface/95 px-4 py-1.5 text-center text-xs text-muted-foreground">
               {caption}
             </p>
           )}

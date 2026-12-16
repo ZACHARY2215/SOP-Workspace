@@ -10,7 +10,9 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Input } from "@/components/ui/input";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   isAllowedImageType,
@@ -32,6 +34,9 @@ interface StepBuilderCardProps {
   total: number;
   titleError?: string;
   disabled?: boolean;
+  showImageCoachmark?: boolean;
+  onCoachmarkNext?: () => void;
+  onCoachmarkSkip?: () => void;
   titleInputRef: (el: HTMLInputElement | null) => void;
   onChangeTitle: (value: string) => void;
   onChangeDescription: (value: string) => void;
@@ -48,6 +53,9 @@ export function StepBuilderCard({
   total,
   titleError,
   disabled = false,
+  showImageCoachmark = false,
+  onCoachmarkNext,
+  onCoachmarkSkip,
   titleInputRef,
   onChangeTitle,
   onChangeDescription,
@@ -109,14 +117,14 @@ export function StepBuilderCard({
     <section
       onPaste={handlePaste}
       aria-label={`Step ${index + 1}`}
-      className="rounded-2xl border border-[#2A2A2A] bg-[#171717] p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-4"
     >
       {/* 1. Step Title Input + Top-Right Controls */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#2A2A2A] bg-[#1E1E1E] text-xs font-semibold tabular-nums text-[#A1A1AA]"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface-elevated text-xs font-semibold tabular-nums text-muted-foreground"
           >
             {index + 1}
           </span>
@@ -138,40 +146,46 @@ export function StepBuilderCard({
           />
 
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={onMoveUp}
-              disabled={disabled || index === 0}
-              aria-label={`Move step ${index + 1} up`}
-              className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-[#242424] hover:text-[#F5F5F5] disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-            >
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={onMoveDown}
-              disabled={disabled || index === total - 1}
-              aria-label={`Move step ${index + 1} down`}
-              className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-[#242424] hover:text-[#F5F5F5] disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-            >
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={onRemoveStep}
-              disabled={disabled}
-              aria-label={`Delete step ${index + 1}`}
-              className="rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <Tooltip content="Move step up">
+              <button
+                type="button"
+                onClick={onMoveUp}
+                disabled={disabled || index === 0}
+                aria-label={`Move step ${index + 1} up`}
+                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content="Move step down">
+              <button
+                type="button"
+                onClick={onMoveDown}
+                disabled={disabled || index === total - 1}
+                aria-label={`Move step ${index + 1} down`}
+                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content="Delete step">
+              <button
+                type="button"
+                onClick={onRemoveStep}
+                disabled={disabled}
+                aria-label={`Delete step ${index + 1}`}
+                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
         </div>
 
         {titleError && (
           <p
             id={titleErrorId}
-            className="flex items-center gap-1.5 pl-9.5 text-xs text-red-300"
+            className="flex items-center gap-1.5 pl-9.5 text-xs text-[var(--destructive-text)]"
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{titleError}</span>
@@ -195,85 +209,100 @@ export function StepBuilderCard({
         }}
       />
 
-      {step.previewUrl ? (
-        <div className="group relative overflow-hidden rounded-xl border border-[#2A2A2A] bg-[#0F0F0F]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={step.previewUrl}
-            alt={step.title.trim() || `Step ${index + 1} visual`}
-            className="mx-auto max-h-[380px] w-full object-contain"
-          />
+      <div className="relative">
+        {step.previewUrl ? (
+          <div className="group relative overflow-hidden rounded-xl border border-border bg-background">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={step.previewUrl}
+              alt={step.title.trim() || `Step ${index + 1} visual`}
+              className="mx-auto max-h-[380px] w-full object-contain"
+            />
 
-          <div className="absolute inset-0 flex items-center justify-center gap-2.5 bg-black/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#1E1E1E] px-3.5 py-2 text-xs font-medium text-[#F5F5F5] transition-colors hover:bg-[#242424] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Replace image</span>
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onRemoveImage}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/20 px-3.5 py-2 text-xs font-medium text-red-200 transition-colors hover:bg-red-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Remove</span>
-            </button>
+            <div className="absolute inset-0 flex items-center justify-center gap-2.5 bg-black/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-elevated px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Replace image</span>
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={onRemoveImage}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--destructive-border)] bg-[var(--destructive-bg)] px-3.5 py-2 text-xs font-medium text-[var(--destructive-text)] transition-colors hover:bg-[var(--destructive-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Remove</span>
+              </button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div
-          role="button"
-          tabIndex={disabled ? -1 : 0}
-          aria-label={`Upload image for step ${index + 1}`}
-          onClick={() => {
-            if (!disabled) fileInputRef.current?.click();
-          }}
-          onKeyDown={(event) => {
-            if (disabled) return;
-            if (event.key === "Enter" || event.key === " ") {
+        ) : (
+          <div
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            aria-label={`Upload image for step ${index + 1}`}
+            onClick={() => {
+              if (!disabled) fileInputRef.current?.click();
+            }}
+            onKeyDown={(event) => {
+              if (disabled) return;
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            onDragOver={(event) => {
               event.preventDefault();
-              fileInputRef.current?.click();
-            }
-          }}
-          onDragOver={(event) => {
-            event.preventDefault();
-            if (!disabled) setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-          className={cn(
-            "flex min-h-[190px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]",
-            disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
-            isDragging
-              ? "border-[#6366F1] bg-[#6366F1]/10"
-              : "border-[#2A2A2A] bg-[#1E1E1E]/65 hover:border-[#3F3F46] hover:bg-[#1E1E1E]"
-          )}
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#3A3A3A] bg-[#171717] text-[#F5F5F5]">
-            <Plus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+              if (!disabled) setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={cn(
+              "flex min-h-[190px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+              isDragging
+                ? "border-accent-indigo bg-[var(--indigo-badge-bg)]"
+                : "border-border bg-surface-elevated/70 hover:border-border-strong hover:bg-surface-elevated"
+            )}
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border-strong bg-surface text-foreground">
+              <Plus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                Add step visual
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Click to upload, drag &amp; drop, or paste with{" "}
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                  Ctrl+V
+                </kbd>{" "}
+                /{" "}
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                  Cmd+V
+                </kbd>
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-[#F5F5F5]">
-              Add step visual
-            </p>
-            <p className="text-xs text-[#A1A1AA]">
-              Click to upload, drag &amp; drop, or paste with{" "}
-              <kbd className="rounded border border-[#2A2A2A] bg-[#171717] px-1.5 py-0.5 font-mono text-[11px] text-[#F5F5F5]">
-                Ctrl+V
-              </kbd>{" "}
-              /{" "}
-              <kbd className="rounded border border-[#2A2A2A] bg-[#171717] px-1.5 py-0.5 font-mono text-[11px] text-[#F5F5F5]">
-                Cmd+V
-              </kbd>
-            </p>
-          </div>
-        </div>
-      )}
+        )}
+
+        {showImageCoachmark && onCoachmarkNext && onCoachmarkSkip && (
+          <SopCoachmark
+            title="2. Add screenshots fast"
+            description="Click the + zone, drop an image, or press Ctrl+V / Cmd+V anywhere in this card to paste a screenshot directly."
+            stepIndex={2}
+            totalSteps={4}
+            arrowSide="top"
+            onNext={onCoachmarkNext}
+            onSkip={onCoachmarkSkip}
+            className="mt-3 sm:absolute sm:left-4 sm:top-full sm:mt-2.5"
+          />
+        )}
+      </div>
 
       {/* 3. Auto-Expanding Description Textarea */}
       <div>
@@ -287,7 +316,7 @@ export function StepBuilderCard({
           disabled={disabled}
           onChange={(event) => onChangeDescription(event.target.value)}
           placeholder="Describe how to complete this step in detail..."
-          className="auto-grow-textarea rounded-xl border border-[#2A2A2A] bg-[#1E1E1E] px-4 py-3 text-sm leading-relaxed text-[#F5F5F5] placeholder:text-[#A1A1AA] transition-colors focus-visible:outline-none focus-visible:border-[#6366F1] focus-visible:ring-2 focus-visible:ring-[#6366F1]/30 disabled:cursor-not-allowed disabled:opacity-50"
+          className="auto-grow-textarea rounded-xl border border-border bg-surface-elevated px-4 py-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
         />
       </div>
     </section>

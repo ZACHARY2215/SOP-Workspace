@@ -42,7 +42,6 @@ export function CreateCategoryDialog({
     }
   }, [open]);
 
-  // Fallback light-dismiss for browsers without <dialog closedby="any">
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -112,12 +111,12 @@ export function CreateCategoryDialog({
         if (isPending) event.preventDefault();
       }}
       {...({ closedby: isPending ? "none" : "any" } as Record<string, string>)}
-      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[#2A2A2A] bg-[#171717] p-6 text-[#F5F5F5] shadow-2xl"
+      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-surface p-6 text-foreground shadow-2xl"
     >
       <div className="flex items-center justify-between gap-3">
         <h1
           id={titleId}
-          className="text-base font-semibold tracking-tight text-[#F5F5F5]"
+          className="text-base font-semibold tracking-tight text-foreground"
         >
           New category
         </h1>
@@ -126,7 +125,7 @@ export function CreateCategoryDialog({
           onClick={onClose}
           disabled={isPending}
           aria-label="Close modal"
-          className="rounded-lg p-1.5 text-[#A1A1AA] transition-colors hover:bg-[#242424] hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
+          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -153,7 +152,7 @@ export function CreateCategoryDialog({
           {error && (
             <p
               id="inline-category-error"
-              className="flex items-center gap-1.5 text-xs text-red-300"
+              className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
             >
               <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{error}</span>

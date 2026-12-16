@@ -36,3 +36,14 @@ export interface SopStep {
   description: string | null;
   image_path: string | null;
 }
+
+export interface AuditLog {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}

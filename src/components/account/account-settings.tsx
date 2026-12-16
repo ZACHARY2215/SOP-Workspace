@@ -9,6 +9,7 @@ import {
   EyeOff,
   Loader2,
   LogOut,
+  MonitorOff,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { signOutAction } from "@/app/(auth)/actions";
 import {
   changePasswordAction,
+  signOutOtherSessionsAction,
   updateAvatarPathAction,
   updateProfileAction,
 } from "@/app/(workspace)/account/actions";
@@ -30,6 +32,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { ThemeSelector } from "@/components/ui/theme-toggle";
 import { getInitials, ROLE_META } from "@/lib/auth/permissions";
 import type { AuthenticatedProfile } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/client";
@@ -61,11 +65,13 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
   const [hasStoredAvatar, setHasStoredAvatar] = useState(
     Boolean(profile.avatar_url)
   );
-  const [showPassword, setShowPassword] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   const [isSavingProfile, startProfileTransition] = useTransition();
   const [isUpdatingAvatar, startAvatarTransition] = useTransition();
   const [isUpdatingPassword, startPasswordTransition] = useTransition();
+  const [isRevokingSessions, startRevokeTransition] = useTransition();
 
   useEffect(() => {
     setAvatarUrl(profile.signedAvatarUrl);
@@ -92,7 +98,8 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
     resolver: zodResolver(changePasswordSchema),
     mode: "onTouched",
     defaultValues: {
-      password: "",
+      currentPassword: "",
+      newPassword: "",
     },
   });
 
@@ -180,22 +187,38 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
     startPasswordTransition(async () => {
       const result = await changePasswordAction(values);
       if (result.error) {
+        if (result.error.toLowerCase().includes("current password")) {
+          passwordForm.setError("currentPassword", { message: result.error });
+        }
         toast.error(result.error);
         return;
       }
-      passwordForm.reset();
+      passwordForm.reset({ currentPassword: "", newPassword: "" });
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
       toast.success("Password updated");
+    });
+  };
+
+  const handleSignOutOthers = () => {
+    startRevokeTransition(async () => {
+      const result = await signOutOtherSessionsAction();
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Signed out of all other devices");
     });
   };
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 pb-20 sm:px-8 space-y-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#F5F5F5]">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Account Settings
         </h1>
-        <p className="text-sm text-[#A1A1AA]">
-          Manage your profile details, avatar, and password.
+        <p className="text-sm text-muted-foreground">
+          Manage your profile, appearance, password, and active sessions.
         </p>
       </header>
 
@@ -228,10 +251,10 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
               <img
                 src={avatarUrl}
                 alt={watchedName || profile.email || "Profile avatar"}
-                className="h-16 w-16 shrink-0 rounded-full border border-[#2A2A2A] object-cover"
+                className="h-16 w-16 shrink-0 rounded-full border border-border object-cover"
               />
             ) : (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-[#2A2A2A] bg-[#242424] text-lg font-semibold text-[#F5F5F5]">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-surface-hover text-lg font-semibold text-foreground">
                 {getInitials(watchedName, profile.email)}
               </div>
             )}
@@ -280,14 +303,14 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                     size="sm"
                     disabled={isUpdatingAvatar}
                     onClick={handleRemoveAvatar}
-                    className="text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                    className="text-[var(--destructive-text)] hover:bg-[var(--destructive-bg)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Remove</span>
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-[#A1A1AA]">
+              <p className="text-xs text-muted-foreground">
                 PNG, JPEG, WebP, or GIF up to 5 MB.
               </p>
             </div>
@@ -319,7 +342,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                 {profileForm.formState.errors.fullName && (
                   <p
                     id="account-full-name-error"
-                    className="flex items-center gap-1.5 text-xs text-red-300"
+                    className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
                   >
                     <AlertCircle
                       className="h-3.5 w-3.5 shrink-0"
@@ -339,7 +362,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                   type="email"
                   value={profile.email ?? ""}
                   disabled
-                  className="bg-[#141414] text-[#A1A1AA]"
+                  className="bg-background text-muted-foreground"
                 />
               </div>
             </div>
@@ -363,12 +386,26 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
         </CardContent>
       </Card>
 
-      {/* Password Card */}
+      {/* Appearance Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Appearance</CardTitle>
+          <CardDescription>
+            Choose how SOP Workspace looks on this device. System follows your
+            OS preference automatically.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ThemeSelector />
+        </CardContent>
+      </Card>
+
+      {/* Password Card (Current Password Verification Required) */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Password</CardTitle>
           <CardDescription>
-            Update the password you use to sign in to SOP Workspace.
+            Verify your current password before setting a new one.
           </CardDescription>
         </CardHeader>
 
@@ -378,62 +415,128 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
             noValidate
             className="space-y-4"
           >
-            <div className="max-w-sm space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <Label htmlFor="account-new-password">New password</Label>
-                <span
-                  id="account-password-hint"
-                  className="text-xs text-[#A1A1AA]"
-                >
-                  At least 8 characters
-                </span>
-              </div>
-              <div className="relative">
-                <Input
-                  id="account-new-password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder="Enter new password"
-                  disabled={isUpdatingPassword}
-                  className="pr-10"
-                  aria-invalid={
-                    passwordForm.formState.errors.password ? "true" : "false"
-                  }
-                  aria-describedby={
-                    passwordForm.formState.errors.password
-                      ? "account-password-hint account-password-error"
-                      : "account-password-hint"
-                  }
-                  {...passwordForm.register("password")}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#A1A1AA] transition-colors hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-              {passwordForm.formState.errors.password && (
-                <p
-                  id="account-password-error"
-                  className="flex items-center gap-1.5 text-xs text-red-300"
-                >
-                  <AlertCircle
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="account-current-password">
+                  Current password
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="account-current-password"
+                    type={showCurrentPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Enter current password"
+                    disabled={isUpdatingPassword}
+                    className="pr-10"
+                    aria-invalid={
+                      passwordForm.formState.errors.currentPassword
+                        ? "true"
+                        : "false"
+                    }
+                    aria-describedby={
+                      passwordForm.formState.errors.currentPassword
+                        ? "account-current-password-error"
+                        : undefined
+                    }
+                    {...passwordForm.register("currentPassword")}
                   />
-                  <span>
-                    {passwordForm.formState.errors.password.message}
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    aria-label={
+                      showCurrentPassword
+                        ? "Hide current password"
+                        : "Show current password"
+                    }
+                    aria-pressed={showCurrentPassword}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {passwordForm.formState.errors.currentPassword && (
+                  <p
+                    id="account-current-password-error"
+                    className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
+                  >
+                    <AlertCircle
+                      className="h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {passwordForm.formState.errors.currentPassword.message}
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor="account-new-password">New password</Label>
+                  <span
+                    id="account-password-hint"
+                    className="text-xs text-muted-foreground"
+                  >
+                    At least 8 characters
                   </span>
-                </p>
-              )}
+                </div>
+                <div className="relative">
+                  <Input
+                    id="account-new-password"
+                    type={showNewPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    placeholder="Enter new password"
+                    disabled={isUpdatingPassword}
+                    className="pr-10"
+                    aria-invalid={
+                      passwordForm.formState.errors.newPassword
+                        ? "true"
+                        : "false"
+                    }
+                    aria-describedby={
+                      passwordForm.formState.errors.newPassword
+                        ? "account-password-hint account-new-password-error"
+                        : "account-password-hint"
+                    }
+                    {...passwordForm.register("newPassword")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={
+                      showNewPassword
+                        ? "Hide new password"
+                        : "Show new password"
+                    }
+                    aria-pressed={showNewPassword}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {passwordForm.formState.errors.newPassword && (
+                  <p
+                    id="account-new-password-error"
+                    className="flex items-center gap-1.5 text-xs text-[var(--destructive-text)]"
+                  >
+                    <AlertCircle
+                      className="h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {passwordForm.formState.errors.newPassword.message}
+                    </span>
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="flex justify-end">
@@ -459,21 +562,47 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
         </CardContent>
       </Card>
 
-      {/* Sign Out Card */}
+      {/* Sessions & Sign Out Card */}
       <Card>
         <CardContent className="flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-[#F5F5F5]">Sign out</h2>
-            <p className="text-sm text-[#A1A1AA]">
-              End your current session on this device.
+            <h2 className="text-base font-semibold text-foreground">
+              Sessions
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Sign out on this device or revoke sessions everywhere else.
             </p>
           </div>
-          <form action={signOutAction}>
-            <Button type="submit" variant="secondary">
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Sign out</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isRevokingSessions}
+              onClick={handleSignOutOthers}
+            >
+              {isRevokingSessions ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  <span>Revoking...</span>
+                </>
+              ) : (
+                <>
+                  <MonitorOff className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign out other devices</span>
+                </>
+              )}
             </Button>
-          </form>
+
+            <form action={signOutAction}>
+              <SubmitButton variant="secondary" pendingText="Signing out...">
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>Sign out</span>
+              </SubmitButton>
+            </form>
+          </div>
         </CardContent>
       </Card>
     </div>

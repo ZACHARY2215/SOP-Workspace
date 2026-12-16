@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { recordAuditEvent } from "@/lib/audit/log";
 import { canManageCategories } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { Category, UserRole } from "@/lib/types/database";
@@ -66,6 +67,14 @@ export async function createCategoryAction(
     return { error: error.message };
   }
 
+  await recordAuditEvent({
+    actorId: auth.userId,
+    action: "category.created",
+    entityType: "category",
+    entityId: data.id,
+    summary: `Created category "${parsed.data}"`,
+  });
+
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   return { category: data as Category };
@@ -101,6 +110,14 @@ export async function renameCategoryAction(
     return { error: error.message };
   }
 
+  await recordAuditEvent({
+    actorId: auth.userId,
+    action: "category.renamed",
+    entityType: "category",
+    entityId: categoryId,
+    summary: `Renamed category to "${parsed.data}"`,
+  });
+
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   return { category: data as Category };
@@ -114,10 +131,12 @@ export async function deleteCategoryAction(
     return { error: auth.error };
   }
 
-  const { error } = await auth.supabase
+  const { data: deleted, error } = await auth.supabase
     .from("categories")
     .delete()
-    .eq("id", categoryId);
+    .eq("id", categoryId)
+    .select("id, name")
+    .maybeSingle();
 
   if (error) {
     if (error.code === "23503") {
@@ -128,6 +147,14 @@ export async function deleteCategoryAction(
     }
     return { error: error.message };
   }
+
+  await recordAuditEvent({
+    actorId: auth.userId,
+    action: "category.deleted",
+    entityType: "category",
+    entityId: categoryId,
+    summary: `Deleted category "${deleted?.name ?? categoryId}"`,
+  });
 
   revalidatePath("/", "layout");
   revalidatePath("/categories");

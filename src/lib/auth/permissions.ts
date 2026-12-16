@@ -28,15 +28,17 @@ export const ROLE_META: Record<
 > = {
   ceo: {
     label: "CEO",
-    badgeClass: "bg-[#6366F1]/15 text-[#A5B4FC] border-[#6366F1]/30",
+    badgeClass:
+      "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] border-[var(--indigo-badge-border)]",
   },
   manager: {
     label: "Manager",
-    badgeClass: "bg-emerald-500/12 text-emerald-300 border-emerald-500/25",
+    badgeClass:
+      "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)] border-[var(--emerald-badge-border)]",
   },
   worker: {
     label: "Worker",
-    badgeClass: "bg-[#242424] text-[#A1A1AA] border-[#2A2A2A]",
+    badgeClass: "bg-surface-elevated text-muted-foreground border-border",
   },
 };
 

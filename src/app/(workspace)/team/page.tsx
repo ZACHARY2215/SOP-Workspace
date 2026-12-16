@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import {
   TeamManager,
+  type AuditLogEntry,
   type TeamMember,
 } from "@/components/team/team-manager";
 import { canManageTeam } from "@/lib/auth/permissions";
@@ -16,10 +17,17 @@ export default async function TeamPage() {
   }
 
   const supabase = await createClient();
-  const { data: profilesData } = await supabase
-    .from("profiles")
-    .select("id, full_name, email, avatar_url, role, created_at")
-    .order("created_at", { ascending: true });
+  const [{ data: profilesData }, { data: auditData }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, email, avatar_url, role, created_at")
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("audit_logs")
+      .select("id, actor_id, action, summary, created_at")
+      .order("created_at", { ascending: false })
+      .limit(30),
+  ]);
 
   const profiles = profilesData ?? [];
   const storagePaths = profiles
@@ -43,6 +51,14 @@ export default async function TeamPage() {
     }
   }
 
+  const nameById = new Map<string, string>();
+  for (const member of profiles) {
+    nameById.set(
+      member.id,
+      member.full_name?.trim() || member.email?.trim() || "Team member"
+    );
+  }
+
   const initialMembers: TeamMember[] = profiles.map((member) => ({
     id: member.id,
     full_name: member.full_name,
@@ -56,9 +72,20 @@ export default async function TeamPage() {
       : null,
   }));
 
+  const auditLogs: AuditLogEntry[] = (auditData ?? []).map((entry) => ({
+    id: entry.id,
+    actor_name: entry.actor_id
+      ? nameById.get(entry.actor_id) ?? "Team member"
+      : "System",
+    action: entry.action,
+    summary: entry.summary,
+    created_at: entry.created_at,
+  }));
+
   return (
     <TeamManager
       initialMembers={initialMembers}
+      auditLogs={auditLogs}
       currentUserId={userId}
       serviceRoleConfigured={isServiceRoleConfigured()}
     />
