@@ -1,5 +1,7 @@
 export type UserRole = "ceo" | "manager" | "worker";
 
+export type AccountStatus = "invited" | "active";
+
 export type SopStatus = "draft" | "published";
 
 export type SopFlagStatus = "open" | "resolved";
@@ -20,6 +22,9 @@ export interface Profile {
   email: string | null;
   avatar_url: string | null;
   role: UserRole;
+  account_status?: AccountStatus;
+  invited_at?: string | null;
+  activated_at?: string | null;
   created_at: string;
 }
 

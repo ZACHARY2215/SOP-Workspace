@@ -9,6 +9,8 @@ import {
   HelpCircle,
   Loader2,
   Plus,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { saveSopAction } from "@/app/(workspace)/sops/actions";
@@ -21,7 +23,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
+import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
+import { useErrorShake } from "@/lib/hooks/use-shake";
 import type { LoadedSop } from "@/lib/sops/queries";
+import {
+  SOP_STARTER_TEMPLATES,
+  type SopStarterTemplate,
+} from "@/lib/sops/templates";
 import { createClient } from "@/lib/supabase/client";
 import type { Category, SopStatus } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
@@ -81,8 +89,13 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   const [savingStatus, setSavingStatus] = useState<SopStatus | null>(null);
   const [saveStage, setSaveStage] = useState<string>("");
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [templateBannerDismissed, setTemplateBannerDismissed] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
+  const { formatShortcut } = usePlatformShortcut();
+  const { isShaking: isHeaderShaking, triggerShake: triggerHeaderShake } =
+    useErrorShake();
+  const saveShortcutLabel = formatShortcut("S");
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const categorySelectRef = useRef<HTMLSelectElement>(null);
@@ -344,6 +357,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         }
 
         setValidationErrors(nextErrors);
+        triggerHeaderShake();
         const firstMessage =
           preValidation.error.issues[0]?.message ??
           "Complete the required fields before saving.";
@@ -486,6 +500,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       savingStatus,
       steps,
       title,
+      triggerHeaderShake,
     ]
   );
 
@@ -503,13 +518,45 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
 
   const isSaving = savingStatus !== null;
   const cancelHref = initialSop ? `/sops/${initialSop.id}` : "/";
+  const showStarterTemplates =
+    !isEdit &&
+    !templateBannerDismissed &&
+    title.trim() === "" &&
+    steps.length === 1 &&
+    steps[0].title.trim() === "" &&
+    (steps[0].description.trim() === "" ||
+      steps[0].description.trim() === "<p></p>") &&
+    !steps[0].previewUrl &&
+    !steps[0].imagePath;
+
+  const handleApplyTemplate = (template: SopStarterTemplate) => {
+    setIsDirty(true);
+    setTitle(template.defaultTitle);
+    setSteps(
+      template.steps.map((s) => ({
+        id: crypto.randomUUID(),
+        title: s.title,
+        description: s.description,
+        imagePath: null,
+        previewUrl: null,
+        pendingFile: null,
+      }))
+    );
+    setValidationErrors((prev) => ({ ...prev, title: undefined, stepErrors: {} }));
+    toast.success(`Loaded "${template.name}" template`);
+  };
 
   return (
     <div className="flex min-h-full flex-col">
       {/* Sticky Top Bar (compositor-safe solid background) */}
       <div className="sticky top-14 z-20 border-b border-border bg-background px-4 py-3.5 sm:px-8 md:top-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div
+            className={cn(
+              "relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center",
+              isHeaderShaking && "animate-field-shake"
+            )}
+          >
             <div className="min-w-0 flex-1">
               <label htmlFor="sop-title-input" className="sr-only">
                 SOP Title
@@ -602,7 +649,10 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
           </div>
 
           <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-2">
-            <Tooltip content="Show builder tips (Cmd+S saves draft)" side="bottom">
+            <Tooltip
+              content={`Show builder tips (${saveShortcutLabel} saves draft)`}
+              side="bottom"
+            >
               <Button
                 type="button"
                 variant="ghost"
@@ -660,7 +710,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
             {tourStep === 4 && (
               <SopCoachmark
                 title="4. Draft or Publish"
-                description="Save Draft hides this SOP from workers while you work (or press Cmd+S). Publish SOP makes it live for the team."
+                description={`Save Draft hides this SOP from workers while you work (or press ${saveShortcutLabel}). Publish SOP makes it live for the team.`}
                 stepIndex={4}
                 totalSteps={4}
                 arrowSide="top"
@@ -693,6 +743,51 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       {/* Centered Step Builder + Sticky Desktop Step Outline */}
       <div className="mx-auto flex w-full max-w-5xl items-start gap-8 px-4 py-8 pb-24 sm:px-6">
         <div className="min-w-0 flex-1 max-w-3xl space-y-6">
+          {showStarterTemplates && (
+            <section
+              aria-label="Starter templates"
+              className="rounded-[10px] bg-surface p-4 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] ring-1 ring-border/70 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles
+                    className="h-3.5 w-3.5 text-accent-indigo"
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    Start from a template
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTemplateBannerDismissed(true)}
+                  aria-label="Dismiss starter templates"
+                  className="rounded p-1 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {SOP_STARTER_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleApplyTemplate(tpl)}
+                    className="flex flex-col items-start rounded-lg bg-surface-elevated p-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer space-y-1"
+                  >
+                    <span className="text-xs font-semibold text-foreground">
+                      {tpl.name}
+                    </span>
+                    <span className="text-[11px] leading-snug text-muted-foreground">
+                      {tpl.summary}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {isEdit && (
             <div className="rounded-[10px] bg-surface p-4 shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70">
               <label

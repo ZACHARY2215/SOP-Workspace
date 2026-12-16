@@ -2,11 +2,15 @@ import { redirect } from "next/navigation";
 import {
   TeamManager,
   type AuditLogEntry,
+  type PendingInvite,
   type TeamMember,
 } from "@/components/team/team-manager";
 import { canManageTeam } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
-import { isServiceRoleConfigured } from "@/lib/supabase/admin";
+import {
+  createAdminClient,
+  isServiceRoleConfigured,
+} from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types/database";
 
@@ -17,17 +21,32 @@ export default async function TeamPage() {
   }
 
   const supabase = await createClient();
-  const [{ data: profilesData }, { data: auditData }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, email, avatar_url, role, created_at")
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("audit_logs")
-      .select("id, actor_id, action, summary, created_at")
-      .order("created_at", { ascending: false })
-      .limit(30),
-  ]);
+  const serviceRoleReady = isServiceRoleConfigured();
+
+  const [{ data: profilesData }, { data: auditData }, adminUsersResult] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select(
+          "id, full_name, email, avatar_url, role, account_status, invited_at, activated_at, created_at"
+        )
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("audit_logs")
+        .select("id, actor_id, action, summary, created_at")
+        .order("created_at", { ascending: false })
+        .limit(30),
+      serviceRoleReady
+        ? createAdminClient().auth.admin.listUsers({
+            page: 1,
+            perPage: 1000,
+          })
+        : Promise.resolve({ data: { users: [] } }),
+    ]);
+
+  const authUserMap = new Map(
+    (adminUsersResult.data?.users ?? []).map((u) => [u.id, u])
+  );
 
   const profiles = profilesData ?? [];
   const storagePaths = profiles
@@ -59,18 +78,40 @@ export default async function TeamPage() {
     );
   }
 
-  const initialMembers: TeamMember[] = profiles.map((member) => ({
-    id: member.id,
-    full_name: member.full_name,
-    email: member.email,
-    role: member.role as UserRole,
-    created_at: member.created_at,
-    signed_avatar_url: member.avatar_url
-      ? member.avatar_url.startsWith("http")
-        ? member.avatar_url
-        : signedAvatarMap.get(member.avatar_url) ?? null
-      : null,
-  }));
+  const initialMembers: TeamMember[] = [];
+  const initialPendingInvites: PendingInvite[] = [];
+
+  for (const member of profiles) {
+    const authUser = authUserMap.get(member.id);
+    const isConfirmedAndSignedIn = authUser
+      ? Boolean(authUser.email_confirmed_at && authUser.last_sign_in_at)
+      : member.account_status !== "invited";
+
+    if (isConfirmedAndSignedIn) {
+      initialMembers.push({
+        id: member.id,
+        full_name: member.full_name,
+        email: member.email,
+        role: member.role as UserRole,
+        created_at:
+          member.activated_at ?? authUser?.last_sign_in_at ?? member.created_at,
+        signed_avatar_url: member.avatar_url
+          ? member.avatar_url.startsWith("http")
+            ? member.avatar_url
+            : signedAvatarMap.get(member.avatar_url) ?? null
+          : null,
+      });
+    } else {
+      initialPendingInvites.push({
+        id: member.id,
+        full_name: member.full_name,
+        email: member.email ?? authUser?.email ?? "",
+        role: member.role as UserRole,
+        invited_at:
+          member.invited_at ?? authUser?.invited_at ?? member.created_at,
+      });
+    }
+  }
 
   const auditLogs: AuditLogEntry[] = (auditData ?? []).map((entry) => ({
     id: entry.id,
@@ -85,9 +126,10 @@ export default async function TeamPage() {
   return (
     <TeamManager
       initialMembers={initialMembers}
+      initialPendingInvites={initialPendingInvites}
       auditLogs={auditLogs}
       currentUserId={userId}
-      serviceRoleConfigured={isServiceRoleConfigured()}
+      serviceRoleConfigured={serviceRoleReady}
     />
   );
 }

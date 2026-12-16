@@ -728,7 +728,7 @@ export function DashboardFeed({
                 <div
                   role="menu"
                   aria-label={`Actions for ${sop.title}`}
-                  className="absolute right-0 top-full z-30 mt-1.5 min-w-[176px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
+                  className="animate-popover-in absolute right-0 top-full z-30 mt-1.5 min-w-[176px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
                 >
                   <Link
                     href={`/sops/${sop.id}/edit`}

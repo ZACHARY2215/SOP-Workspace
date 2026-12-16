@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
-import type { TeamMember } from "@/components/team/team-manager";
+import type { PendingInvite } from "@/components/team/team-manager";
 import { recordAuditEvent } from "@/lib/audit/log";
+import { getAppOrigin } from "@/lib/auth/origin";
 import { canManageTeam } from "@/lib/auth/permissions";
 import {
   CACHE_TAGS,
@@ -21,6 +21,7 @@ import {
   type InviteUserInput,
   type UpdateUserRoleInput,
 } from "@/lib/validations/account";
+import { uuidSchema } from "@/lib/validations/sop";
 
 async function requireCeoCaller(): Promise<
   { userId: string } | { error: string }
@@ -48,20 +49,9 @@ async function requireCeoCaller(): Promise<
   return { userId: user.id };
 }
 
-async function getOrigin(): Promise<string> {
-  if (process.env.NEXT_PUBLIC_SITE_URL) {
-    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
-  }
-  const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
-  const proto = headerList.get("x-forwarded-proto") ?? "http";
-  if (host) return `${proto}://${host}`;
-  return "http://localhost:3000";
-}
-
 export async function inviteTeamMemberAction(
   values: InviteUserInput
-): Promise<{ member?: TeamMember; error?: string }> {
+): Promise<{ pendingInvite?: PendingInvite; error?: string }> {
   const caller = await requireCeoCaller();
   if ("error" in caller) {
     return { error: caller.error };
@@ -84,15 +74,35 @@ export async function inviteTeamMemberAction(
   }
 
   const admin = createAdminClient();
-  const origin = await getOrigin();
+  const origin = await getAppOrigin();
   const email = parsed.data.email.toLowerCase();
+  const nowIso = new Date().toISOString();
+
+  const { data: existingProfile } = await admin
+    .from("profiles")
+    .select("id, account_status")
+    .ilike("email", email)
+    .maybeSingle();
+
+  if (existingProfile?.account_status === "invited") {
+    return {
+      error:
+        "An invitation is already pending for this email. Use Reinvite or Copy Link below.",
+    };
+  }
+
+  if (existingProfile?.account_status === "active") {
+    return {
+      error: "This person is already an active member of your workspace.",
+    };
+  }
 
   const { data: inviteData, error: inviteError } =
     await admin.auth.admin.inviteUserByEmail(email, {
       data: {
         full_name: parsed.data.fullName,
       },
-      redirectTo: `${origin}/auth/callback?type=invite`,
+      redirectTo: `${origin}/auth/accept?type=invite`,
     });
 
   if (inviteError || !inviteData.user) {
@@ -109,10 +119,13 @@ export async function inviteTeamMemberAction(
         full_name: parsed.data.fullName,
         email,
         role: parsed.data.role,
+        account_status: "invited",
+        invited_at: nowIso,
+        activated_at: null,
       },
       { onConflict: "id" }
     )
-    .select("id, full_name, email, role, created_at")
+    .select("id, full_name, email, role, invited_at, created_at")
     .single();
 
   if (upsertError || !profileRow) {
@@ -135,15 +148,322 @@ export async function inviteTeamMemberAction(
   invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
   revalidatePath("/team");
   return {
-    member: {
+    pendingInvite: {
       id: profileRow.id,
       full_name: profileRow.full_name,
-      email: profileRow.email,
+      email: profileRow.email ?? email,
       role: profileRow.role as UserRole,
-      created_at: profileRow.created_at,
-      signed_avatar_url: null,
+      invited_at: profileRow.invited_at ?? profileRow.created_at,
     },
   };
+}
+
+export async function reinviteTeamMemberAction(
+  userId: string
+): Promise<{
+  pendingInvite?: PendingInvite;
+  replacedUserId?: string;
+  error?: string;
+}> {
+  const caller = await requireCeoCaller();
+  if ("error" in caller) {
+    return { error: caller.error };
+  }
+
+  if (!isServiceRoleConfigured()) {
+    return {
+      error:
+        "SUPABASE_SERVICE_ROLE_KEY is not configured. Add it to .env.local to resend invitations.",
+    };
+  }
+
+  if (!uuidSchema.safeParse(userId).success) {
+    return { error: "Invalid invitation ID." };
+  }
+
+  const admin = createAdminClient();
+  const [{ data: targetProfile }, { data: authUserRes }] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("id, full_name, email, role")
+      .eq("id", userId)
+      .maybeSingle(),
+    admin.auth.admin.getUserById(userId),
+  ]);
+
+  if (!targetProfile || !authUserRes?.user) {
+    return { error: "Pending invitation not found." };
+  }
+
+  const authUser = authUserRes.user;
+  if (authUser.email_confirmed_at && authUser.last_sign_in_at) {
+    return { error: "This teammate has already confirmed and signed in." };
+  }
+
+  const email = (targetProfile.email ?? authUser.email ?? "").toLowerCase();
+  if (!email) {
+    return { error: "Invitation has no email address." };
+  }
+
+  const fullName =
+    targetProfile.full_name?.trim() || email.split("@")[0] || "Team member";
+  const role = targetProfile.role as UserRole;
+  const origin = await getAppOrigin();
+  const nowIso = new Date().toISOString();
+
+  // Supabase inviteUserByEmail rejects already-created unconfirmed users; delete placeholder first if needed
+  await admin.auth.admin.deleteUser(userId);
+
+  const { data: inviteData, error: inviteError } =
+    await admin.auth.admin.inviteUserByEmail(email, {
+      data: {
+        full_name: fullName,
+      },
+      redirectTo: `${origin}/auth/accept?type=invite`,
+    });
+
+  if (inviteError || !inviteData.user) {
+    return {
+      error: inviteError?.message ?? "Unable to resend invitation email.",
+    };
+  }
+
+  const { data: newProfile, error: upsertError } = await admin
+    .from("profiles")
+    .upsert(
+      {
+        id: inviteData.user.id,
+        full_name: fullName,
+        email,
+        role,
+        account_status: "invited",
+        invited_at: nowIso,
+        activated_at: null,
+      },
+      { onConflict: "id" }
+    )
+    .select("id, full_name, email, role, invited_at, created_at")
+    .single();
+
+  if (upsertError || !newProfile) {
+    return {
+      error: upsertError?.message ?? "Resent invite, but failed to update role.",
+    };
+  }
+
+  await recordAuditEvent({
+    actorId: caller.userId,
+    action: "team.reinvited",
+    entityType: "team",
+    entityId: newProfile.id,
+    summary: `Resent invitation to ${email}`,
+    metadata: { email, role },
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+  revalidatePath("/team");
+
+  return {
+    pendingInvite: {
+      id: newProfile.id,
+      full_name: newProfile.full_name,
+      email: newProfile.email ?? email,
+      role: newProfile.role as UserRole,
+      invited_at: newProfile.invited_at ?? newProfile.created_at,
+    },
+    replacedUserId: userId !== newProfile.id ? userId : undefined,
+  };
+}
+
+export async function generateInviteLinkAction(
+  userId: string
+): Promise<{ inviteUrl?: string; error?: string }> {
+  const caller = await requireCeoCaller();
+  if ("error" in caller) {
+    return { error: caller.error };
+  }
+
+  if (!isServiceRoleConfigured()) {
+    return {
+      error:
+        "SUPABASE_SERVICE_ROLE_KEY is not configured. Add it to .env.local to generate invite links.",
+    };
+  }
+
+  if (!uuidSchema.safeParse(userId).success) {
+    return { error: "Invalid invitation ID." };
+  }
+
+  const admin = createAdminClient();
+  const [{ data: targetProfile }, { data: authUserRes }] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("id, email")
+      .eq("id", userId)
+      .maybeSingle(),
+    admin.auth.admin.getUserById(userId),
+  ]);
+
+  if (!targetProfile || !authUserRes?.user) {
+    return { error: "Pending invitation not found." };
+  }
+
+  const authUser = authUserRes.user;
+  if (authUser.email_confirmed_at && authUser.last_sign_in_at) {
+    return { error: "This teammate has already confirmed and signed in." };
+  }
+
+  const email = (targetProfile.email ?? authUser.email ?? "").toLowerCase();
+  if (!email) {
+    return { error: "Invitation has no email address." };
+  }
+
+  const origin = await getAppOrigin();
+  const { data: linkData, error: linkError } =
+    await admin.auth.admin.generateLink({
+      type: "magiclink",
+      email,
+      options: {
+        redirectTo: `${origin}/auth/accept?type=invite`,
+      },
+    });
+
+  if (linkError || !linkData?.properties?.hashed_token) {
+    return {
+      error: linkError?.message ?? "Unable to generate invite link.",
+    };
+  }
+
+  const hashedToken = linkData.properties.hashed_token;
+  const inviteUrl = `${origin}/auth/accept?token_hash=${encodeURIComponent(
+    hashedToken
+  )}&type=magiclink&next=${encodeURIComponent("/auth/set-password")}`;
+
+  await recordAuditEvent({
+    actorId: caller.userId,
+    action: "team.invite_link_copied",
+    entityType: "team",
+    entityId: userId,
+    summary: `Generated direct invite link for ${email}`,
+    metadata: { email },
+  });
+
+  return { inviteUrl };
+}
+
+export async function revokeInviteAction(
+  userId: string
+): Promise<{ error?: string }> {
+  const caller = await requireCeoCaller();
+  if ("error" in caller) {
+    return { error: caller.error };
+  }
+
+  if (!isServiceRoleConfigured()) {
+    return { error: "SUPABASE_SERVICE_ROLE_KEY is required." };
+  }
+
+  if (!uuidSchema.safeParse(userId).success) {
+    return { error: "Invalid invitation ID." };
+  }
+
+  const admin = createAdminClient();
+  const [{ data: targetProfile }, { data: authUserRes }] = await Promise.all([
+    admin.from("profiles").select("id, email").eq("id", userId).maybeSingle(),
+    admin.auth.admin.getUserById(userId),
+  ]);
+
+  if (
+    authUserRes?.user?.email_confirmed_at &&
+    authUserRes?.user?.last_sign_in_at
+  ) {
+    return {
+      error: "This teammate is already active. Remove them from Team Members instead.",
+    };
+  }
+
+  const { error: deleteErr } = await admin.auth.admin.deleteUser(userId);
+  if (deleteErr) {
+    return { error: deleteErr.message };
+  }
+
+  await recordAuditEvent({
+    actorId: caller.userId,
+    action: "team.invite_revoked",
+    entityType: "team",
+    entityId: userId,
+    summary: `Revoked pending invitation for ${
+      targetProfile?.email ?? authUserRes?.user?.email ?? "user"
+    }`,
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+  revalidatePath("/team");
+  return {};
+}
+
+export async function removeTeamMemberAction(
+  userId: string
+): Promise<{ error?: string }> {
+  const caller = await requireCeoCaller();
+  if ("error" in caller) {
+    return { error: caller.error };
+  }
+
+  if (caller.userId === userId) {
+    return { error: "You cannot remove your own account." };
+  }
+
+  if (!isServiceRoleConfigured()) {
+    return { error: "SUPABASE_SERVICE_ROLE_KEY is required." };
+  }
+
+  if (!uuidSchema.safeParse(userId).success) {
+    return { error: "Invalid member ID." };
+  }
+
+  const admin = createAdminClient();
+  const { data: targetProfile } = await admin
+    .from("profiles")
+    .select("id, full_name, email, role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!targetProfile) {
+    return { error: "Team member not found." };
+  }
+
+  if (targetProfile.role === "ceo") {
+    const { count } = await admin
+      .from("profiles")
+      .select("*", { count: "exact", head: true })
+      .eq("role", "ceo")
+      .eq("account_status", "active");
+
+    if ((count ?? 0) <= 1) {
+      return { error: "Cannot remove the last active CEO." };
+    }
+  }
+
+  const { error: deleteErr } = await admin.auth.admin.deleteUser(userId);
+  if (deleteErr) {
+    return { error: deleteErr.message };
+  }
+
+  await recordAuditEvent({
+    actorId: caller.userId,
+    action: "team.member_removed",
+    entityType: "team",
+    entityId: userId,
+    summary: `Removed ${
+      targetProfile.full_name || targetProfile.email || "member"
+    } from the workspace`,
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+  revalidatePath("/team");
+  revalidatePath("/", "layout");
+  return {};
 }
 
 export async function updateTeamMemberRoleAction(
@@ -183,7 +503,8 @@ export async function updateTeamMemberRoleAction(
     const { count } = await admin
       .from("profiles")
       .select("*", { count: "exact", head: true })
-      .eq("role", "ceo");
+      .eq("role", "ceo")
+      .eq("account_status", "active");
 
     if ((count ?? 0) <= 1) {
       return {

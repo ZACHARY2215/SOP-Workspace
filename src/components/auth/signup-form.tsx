@@ -19,6 +19,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SignupPolicy } from "@/lib/auth/signup-policy";
+import { useErrorShake } from "@/lib/hooks/use-shake";
+import { cn } from "@/lib/utils";
 import { signupSchema, type SignupInput } from "@/lib/validations/auth";
 
 interface SignupFormProps {
@@ -36,6 +38,7 @@ export function SignupForm({
     null
   );
   const [isPending, startTransition] = useTransition();
+  const { isShaking, triggerShake } = useErrorShake();
 
   const {
     register,
@@ -83,6 +86,7 @@ export function SignupForm({
         const result = await signUpAction(values);
         if (result?.error) {
           setServerError(result.error);
+          triggerShake();
           return;
         }
         if (result?.requiresEmailConfirmation && result.email) {
@@ -95,6 +99,7 @@ export function SignupForm({
         const message =
           "Unable to create your account right now. Please try again.";
         setServerError(message);
+        triggerShake();
         toast.error(message);
       }
     });
@@ -172,7 +177,11 @@ export function SignupForm({
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <form
+          onSubmit={handleSubmit(onSubmit, () => triggerShake())}
+          noValidate
+          className={cn("space-y-4", isShaking && "animate-field-shake")}
+        >
           <div className="space-y-2">
             <Label htmlFor="fullName">Full name</Label>
             <Input

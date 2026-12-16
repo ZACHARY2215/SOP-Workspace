@@ -510,7 +510,7 @@ export function SopReader({
                 <div
                   role="menu"
                   aria-label="Export options"
-                  className="absolute right-0 top-full z-30 mt-1.5 min-w-[190px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
+                  className="animate-popover-in absolute right-0 top-full z-30 mt-1.5 min-w-[190px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
                 >
                   <button
                     type="button"
@@ -841,7 +841,7 @@ export function SopReader({
                       >
                         {isChecked ? (
                           <Check
-                            className="h-3.5 w-3.5 stroke-[2.5]"
+                            className="animate-check-pop h-3.5 w-3.5 stroke-[2.5]"
                             aria-hidden="true"
                           />
                         ) : (

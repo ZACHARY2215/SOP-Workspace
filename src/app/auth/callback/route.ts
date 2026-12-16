@@ -1,5 +1,10 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeRedirectPath } from "@/lib/validations/auth";
@@ -21,6 +26,8 @@ export async function GET(request: NextRequest) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+      revalidatePath("/team");
       if (type === "invite" || type === "recovery") {
         return NextResponse.redirect(`${origin}/auth/set-password`);
       }
@@ -32,6 +39,8 @@ export async function GET(request: NextRequest) {
       type,
     });
     if (!error) {
+      invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+      revalidatePath("/team");
       if (type === "invite" || type === "recovery") {
         return NextResponse.redirect(`${origin}/auth/set-password`);
       }

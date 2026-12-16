@@ -155,7 +155,10 @@ async function fetchDashboardPayload(
     sopsQuery,
     client.from("sop_step_flags").select("sop_id").eq("status", "open"),
     client.from("sop_acknowledgments").select("sop_id, acknowledged_version"),
-    client.from("profiles").select("*", { count: "exact", head: true }),
+    client
+      .from("profiles")
+      .select("*", { count: "exact", head: true })
+      .eq("account_status", "active"),
   ]);
 
   const categories: DashboardCategory[] = (categoriesData ?? []).map((cat) => ({
@@ -304,6 +307,7 @@ async function fetchTeamMembersBasic(
   const { data } = await client
     .from("profiles")
     .select("id, full_name, email, role")
+    .eq("account_status", "active")
     .order("created_at", { ascending: true });
 
   return (data ?? []).map((row) => ({

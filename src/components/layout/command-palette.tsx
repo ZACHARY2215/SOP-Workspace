@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   FileText,
   FolderKanban,
+  Keyboard,
   LayoutDashboard,
   Loader2,
   MessageSquare,
@@ -36,6 +37,7 @@ export interface CommandCategoryItem {
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  onOpenShortcuts: () => void;
   canCreate: boolean;
   canManageTeam: boolean;
 }
@@ -55,6 +57,7 @@ const INDEX_CACHE_TTL_MS = 30_000;
 export function CommandPalette({
   open,
   onClose,
+  onOpenShortcuts,
   canCreate,
   canManageTeam,
 }: CommandPaletteProps) {
@@ -235,6 +238,17 @@ export function CommandPalette({
         onSelect: () => go("/account"),
       },
       {
+        id: "action-shortcuts",
+        label: "Keyboard shortcuts",
+        subtitle: "Press ? anytime",
+        group: "Actions",
+        icon: Keyboard,
+        onSelect: () => {
+          onClose();
+          onOpenShortcuts();
+        },
+      },
+      {
         id: "action-theme",
         label:
           resolvedTheme === "dark"
@@ -284,6 +298,7 @@ export function CommandPalette({
     canManageTeam,
     categories,
     onClose,
+    onOpenShortcuts,
     query,
     resolvedTheme,
     router,

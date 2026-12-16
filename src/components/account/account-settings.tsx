@@ -36,6 +36,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { ThemeSelector } from "@/components/ui/theme-toggle";
 import { getInitials, ROLE_META } from "@/lib/auth/permissions";
 import type { AuthenticatedProfile } from "@/lib/auth/session";
+import { useErrorShake } from "@/lib/hooks/use-shake";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import {
@@ -72,6 +73,10 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
   const [isUpdatingAvatar, startAvatarTransition] = useTransition();
   const [isUpdatingPassword, startPasswordTransition] = useTransition();
   const [isRevokingSessions, startRevokeTransition] = useTransition();
+  const { isShaking: isProfileShaking, triggerShake: triggerProfileShake } =
+    useErrorShake();
+  const { isShaking: isPasswordShaking, triggerShake: triggerPasswordShake } =
+    useErrorShake();
 
   useEffect(() => {
     setAvatarUrl(profile.signedAvatarUrl);
@@ -175,6 +180,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
     startProfileTransition(async () => {
       const result = await updateProfileAction(values);
       if (result.error) {
+        triggerProfileShake();
         toast.error(result.error);
         return;
       }
@@ -190,6 +196,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
         if (result.error.toLowerCase().includes("current password")) {
           passwordForm.setError("currentPassword", { message: result.error });
         }
+        triggerPasswordShake();
         toast.error(result.error);
         return;
       }
@@ -317,9 +324,14 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
           </div>
 
           <form
-            onSubmit={profileForm.handleSubmit(onSaveProfile)}
+            onSubmit={profileForm.handleSubmit(onSaveProfile, () =>
+              triggerProfileShake()
+            )}
             noValidate
-            className="space-y-4"
+            className={cn(
+              "space-y-4",
+              isProfileShaking && "animate-field-shake"
+            )}
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -411,9 +423,14 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
 
         <CardContent>
           <form
-            onSubmit={passwordForm.handleSubmit(onChangePassword)}
+            onSubmit={passwordForm.handleSubmit(onChangePassword, () =>
+              triggerPasswordShake()
+            )}
             noValidate
-            className="space-y-4"
+            className={cn(
+              "space-y-4",
+              isPasswordShaking && "animate-field-shake"
+            )}
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">

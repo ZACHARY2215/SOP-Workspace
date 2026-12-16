@@ -1,12 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getAppOrigin } from "@/lib/auth/origin";
 import {
   getSignupPolicy,
   isEmailAllowedForSignup,
 } from "@/lib/auth/signup-policy";
+import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -26,17 +30,6 @@ export interface AuthActionResult {
   requiresEmailConfirmation?: boolean;
   email?: string;
   sent?: boolean;
-}
-
-async function getOrigin(): Promise<string> {
-  if (process.env.NEXT_PUBLIC_SITE_URL) {
-    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
-  }
-  const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
-  const proto = headerList.get("x-forwarded-proto") ?? "http";
-  if (host) return `${proto}://${host}`;
-  return "http://localhost:3000";
 }
 
 export async function signInAction(
@@ -72,6 +65,8 @@ export async function signInAction(
     return { error: error.message };
   }
 
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+  revalidatePath("/team");
   revalidatePath("/", "layout");
   redirect(sanitizeRedirectPath(values.next));
 }
@@ -112,7 +107,7 @@ export async function signUpAction(
     };
   }
 
-  const origin = await getOrigin();
+  const origin = await getAppOrigin();
   const supabase = await createClient();
 
   const { data, error } = await supabase.auth.signUp({
@@ -122,7 +117,7 @@ export async function signUpAction(
       data: {
         full_name: parsed.data.fullName,
       },
-      emailRedirectTo: `${origin}/auth/callback`,
+      emailRedirectTo: `${origin}/auth/accept`,
     },
   });
 
@@ -158,11 +153,11 @@ export async function requestPasswordResetAction(
     };
   }
 
-  const origin = await getOrigin();
+  const origin = await getAppOrigin();
   const supabase = await createClient();
 
   await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${origin}/auth/callback?type=recovery`,
+    redirectTo: `${origin}/auth/accept?type=recovery`,
   });
 
   // Always return neutral success to prevent email enumeration
@@ -210,6 +205,8 @@ export async function setPasswordAction(
     return { error: error.message };
   }
 
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+  revalidatePath("/team");
   revalidatePath("/", "layout");
   redirect("/");
 }

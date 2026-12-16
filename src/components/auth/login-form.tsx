@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorShake } from "@/lib/hooks/use-shake";
+import { cn } from "@/lib/utils";
 import { loginSchema, type LoginInput } from "@/lib/validations/auth";
 
 interface LoginFormProps {
@@ -36,6 +38,7 @@ export function LoginForm({
     initialError ?? null
   );
   const [isPending, startTransition] = useTransition();
+  const { isShaking, triggerShake } = useErrorShake();
 
   const {
     register,
@@ -57,6 +60,7 @@ export function LoginForm({
         const result = await signInAction({ ...values, next: nextPath });
         if (result?.error) {
           setServerError(result.error);
+          triggerShake();
         }
       } catch (err) {
         if (err instanceof Error && err.message.includes("NEXT_REDIRECT")) {
@@ -64,6 +68,7 @@ export function LoginForm({
         }
         const message = "Unable to sign in right now. Please try again.";
         setServerError(message);
+        triggerShake();
         toast.error(message);
       }
     });
@@ -104,7 +109,11 @@ export function LoginForm({
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <form
+          onSubmit={handleSubmit(onSubmit, () => triggerShake())}
+          noValidate
+          className={cn("space-y-4", isShaking && "animate-field-shake")}
+        >
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input

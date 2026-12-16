@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorShake } from "@/lib/hooks/use-shake";
+import { cn } from "@/lib/utils";
 import {
   setPasswordSchema,
   type SetPasswordInput,
@@ -29,6 +31,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { isShaking, triggerShake } = useErrorShake();
 
   const {
     register,
@@ -49,6 +52,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
         const result = await setPasswordAction(values);
         if (result?.error) {
           setServerError(result.error);
+          triggerShake();
         }
       } catch (err) {
         if (err instanceof Error && err.message.includes("NEXT_REDIRECT")) {
@@ -56,6 +60,7 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
         }
         const message = "Unable to save password right now. Please try again.";
         setServerError(message);
+        triggerShake();
         toast.error(message);
       }
     });
@@ -82,7 +87,11 @@ export function SetPasswordForm({ email }: SetPasswordFormProps) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <form
+          onSubmit={handleSubmit(onSubmit, () => triggerShake())}
+          noValidate
+          className={cn("space-y-4", isShaking && "animate-field-shake")}
+        >
           <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <Label htmlFor="password">New password</Label>

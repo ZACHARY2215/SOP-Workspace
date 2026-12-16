@@ -23,6 +23,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useErrorShake } from "@/lib/hooks/use-shake";
+import { cn } from "@/lib/utils";
 import { categoryNameSchema } from "@/lib/validations/category";
 
 export interface CategoryWithCount {
@@ -54,6 +56,10 @@ export function CategoriesManager({
   const [isCreating, startCreateTransition] = useTransition();
   const [isRenaming, startRenameTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
+  const { isShaking: isCreateShaking, triggerShake: triggerCreateShake } =
+    useErrorShake();
+  const { isShaking: isRenameShaking, triggerShake: triggerRenameShake } =
+    useErrorShake();
 
   useEffect(() => {
     setCategories(initialCategories);
@@ -68,6 +74,7 @@ export function CategoriesManager({
       setCreateError(
         parsed.error.issues[0]?.message ?? "Enter a category name."
       );
+      triggerCreateShake();
       return;
     }
 
@@ -75,6 +82,7 @@ export function CategoriesManager({
       const result = await createCategoryAction(parsed.data);
       if (result.error) {
         setCreateError(result.error);
+        triggerCreateShake();
         toast.error(result.error);
         return;
       }
@@ -107,6 +115,7 @@ export function CategoriesManager({
   const handleSaveRename = (cat: CategoryWithCount) => {
     const parsed = categoryNameSchema.safeParse(editValue);
     if (!parsed.success) {
+      triggerRenameShake();
       toast.error(parsed.error.issues[0]?.message ?? "Enter a valid name.");
       return;
     }
@@ -119,6 +128,7 @@ export function CategoriesManager({
     startRenameTransition(async () => {
       const result = await renameCategoryAction(cat.id, parsed.data);
       if (result.error) {
+        triggerRenameShake();
         toast.error(result.error);
         return;
       }
@@ -180,7 +190,11 @@ export function CategoriesManager({
       </header>
 
       {canManage && (
-        <form onSubmit={handleCreate} noValidate className="space-y-2">
+        <form
+          onSubmit={handleCreate}
+          noValidate
+          className={cn("space-y-2", isCreateShaking && "animate-field-shake")}
+        >
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="flex-1">
               <Label htmlFor="new-category-name" className="sr-only">
@@ -255,7 +269,12 @@ export function CategoriesManager({
                 className="flex items-center justify-between gap-4 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)]"
               >
                 {isEditing ? (
-                  <div className="flex flex-1 items-center gap-2">
+                  <div
+                    className={cn(
+                      "flex flex-1 items-center gap-2",
+                      isRenameShaking && "animate-field-shake"
+                    )}
+                  >
                     <Label
                       htmlFor={`rename-category-${cat.id}`}
                       className="sr-only"

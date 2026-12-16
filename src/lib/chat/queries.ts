@@ -92,6 +92,7 @@ export async function getInitialChatWorkspaceData(
     supabase
       .from("profiles")
       .select("id, full_name, email, avatar_url, role")
+      .eq("account_status", "active")
       .order("full_name", { ascending: true }),
     getCachedDashboardData(canCreateOrEditSop(role)),
   ]);

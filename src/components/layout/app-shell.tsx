@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   FolderKanban,
+  Keyboard,
   LayoutDashboard,
   Menu,
   MessageSquare,
@@ -15,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { KeyboardShortcutsDialog } from "@/components/layout/keyboard-shortcuts-dialog";
 import {
   NotificationBellButton,
   NotificationInboxDialog,
@@ -30,6 +32,7 @@ import {
   ROLE_META,
 } from "@/lib/auth/permissions";
 import type { AuthenticatedProfile } from "@/lib/auth/session";
+import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -42,8 +45,10 @@ export function AppShell({ profile, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
+  const { formatShortcut } = usePlatformShortcut();
 
   const {
     notifications,
@@ -96,6 +101,23 @@ export function AppShell({ profile, children }: AppShellProps) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setCommandOpen((prev) => !prev);
+      } else if (
+        event.key === "?" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName;
+        const isEditable =
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          Boolean(target?.isContentEditable);
+        if (!isEditable && !document.querySelector("dialog[open]")) {
+          event.preventDefault();
+          setShortcutsOpen((prev) => !prev);
+        }
       } else if (event.key === "Escape" && mobileMenuOpen) {
         setMobileMenuOpen(false);
       }
@@ -179,7 +201,7 @@ export function AppShell({ profile, children }: AppShellProps) {
               <span>Quick jump...</span>
             </span>
             <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
-              ⌘K
+              {formatShortcut("K")}
             </kbd>
           </button>
         </div>
@@ -332,6 +354,16 @@ export function AppShell({ profile, children }: AppShellProps) {
             </div>
           </NavLink>
 
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex cursor-pointer"
+          >
+            <Keyboard className="h-4 w-4" aria-hidden="true" />
+          </button>
+
           <ThemeQuickToggle />
         </div>
       </aside>
@@ -483,8 +515,14 @@ export function AppShell({ profile, children }: AppShellProps) {
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         canCreate={canCreate}
         canManageTeam={showTeamLink}
+      />
+
+      <KeyboardShortcutsDialog
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
 
       <NotificationInboxDialog

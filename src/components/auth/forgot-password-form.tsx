@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorShake } from "@/lib/hooks/use-shake";
+import { cn } from "@/lib/utils";
 import {
   forgotPasswordSchema,
   type ForgotPasswordInput,
@@ -30,6 +32,7 @@ export function ForgotPasswordForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const [sentEmail, setSentEmail] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { isShaking, triggerShake } = useErrorShake();
 
   const {
     register,
@@ -47,6 +50,7 @@ export function ForgotPasswordForm({
       const result = await requestPasswordResetAction(values);
       if (result.error) {
         setServerError(result.error);
+        triggerShake();
         return;
       }
       setSentEmail(result.email ?? values.email);
@@ -102,7 +106,11 @@ export function ForgotPasswordForm({
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <form
+          onSubmit={handleSubmit(onSubmit, () => triggerShake())}
+          noValidate
+          className={cn("space-y-4", isShaking && "animate-field-shake")}
+        >
           <div className="space-y-2">
             <Label htmlFor="reset-email">Email</Label>
             <Input

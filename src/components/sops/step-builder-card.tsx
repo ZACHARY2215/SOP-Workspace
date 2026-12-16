@@ -14,6 +14,7 @@ import { RichTextEditor } from "@/components/sops/rich-text-editor";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
+import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
 import { cn } from "@/lib/utils";
 import {
   isAllowedImageType,
@@ -66,6 +67,8 @@ export function StepBuilderCard({
   onMoveDown,
   onRemoveStep,
 }: StepBuilderCardProps) {
+  const { formatShortcut } = usePlatformShortcut();
+  const pasteShortcut = formatShortcut("V");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -280,11 +283,7 @@ export function StepBuilderCard({
               <p className="text-xs text-muted-foreground">
                 Click to upload, drag &amp; drop, or paste with{" "}
                 <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
-                  Ctrl+V
-                </kbd>{" "}
-                /{" "}
-                <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
-                  Cmd+V
+                  {pasteShortcut}
                 </kbd>
               </p>
             </div>
@@ -294,7 +293,7 @@ export function StepBuilderCard({
         {showImageCoachmark && onCoachmarkNext && onCoachmarkSkip && (
           <SopCoachmark
             title="2. Add screenshots fast"
-            description="Click the + zone, drop an image, or press Ctrl+V / Cmd+V anywhere in this card to paste a screenshot directly."
+            description={`Click the + zone, drop an image, or press ${pasteShortcut} anywhere in this card to paste a screenshot directly.`}
             stepIndex={2}
             totalSteps={4}
             arrowSide="top"
