@@ -16,7 +16,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
-import { duplicateSopAction } from "@/app/(workspace)/sops/actions";
+import {
+  duplicateSopAction,
+  toggleSopStatusAction,
+} from "@/app/(workspace)/sops/actions";
+import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -29,6 +33,8 @@ import {
 } from "@/lib/auth/permissions";
 import type { SopStatus, UserRole } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
+
+const NEW_SOP_COACHMARK_KEY = "sop_coachmark_new_sop_dismissed";
 
 export interface DashboardCategory {
   id: string;
@@ -62,13 +68,17 @@ export function DashboardFeed({
 }: DashboardFeedProps) {
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
 
   const [sops, setSops] = useState<DashboardSop[]>(initialSops);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | SopStatus>("all");
+  const [focusedSopId, setFocusedSopId] = useState<string | null>(null);
   const [sopToDelete, setSopToDelete] = useState<DashboardSop | null>(null);
   const [duplicatingSopId, setDuplicatingSopId] = useState<string | null>(null);
+  const [togglingSopId, setTogglingSopId] = useState<string | null>(null);
+  const [showNewSopCoachmark, setShowNewSopCoachmark] = useState(false);
   const [isDeleting, startDeleteTransition] = useTransition();
 
   const canCreateOrEdit = canCreateOrEditSop(userRole);
@@ -78,27 +88,28 @@ export function DashboardFeed({
   }, [initialSops]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
-        return;
+    if (!canCreateOrEdit || initialSops.length > 0) {
+      setShowNewSopCoachmark(false);
+      return;
+    }
+    try {
+      const dismissed = localStorage.getItem(NEW_SOP_COACHMARK_KEY);
+      if (!dismissed) {
+        setShowNewSopCoachmark(true);
       }
-      const target = event.target as HTMLElement | null;
-      const tagName = target?.tagName;
-      if (
-        tagName === "INPUT" ||
-        tagName === "TEXTAREA" ||
-        tagName === "SELECT" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      event.preventDefault();
-      searchInputRef.current?.focus();
-    };
+    } catch {
+      // Ignore storage errors
+    }
+  }, [canCreateOrEdit, initialSops.length]);
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  const dismissNewSopCoachmark = () => {
+    setShowNewSopCoachmark(false);
+    try {
+      localStorage.setItem(NEW_SOP_COACHMARK_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const filteredSops = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -139,6 +150,99 @@ export function DashboardFeed({
       });
   }, [categories, filteredSops, searchQuery, selectedCategoryId, statusFilter]);
 
+  const flatVisibleSops = useMemo(
+    () => groupedSections.flatMap((section) => section.items),
+    [groupedSections]
+  );
+
+  // Keep focusedSopId valid when filters change
+  useEffect(() => {
+    if (
+      focusedSopId &&
+      !flatVisibleSops.some((sop) => sop.id === focusedSopId)
+    ) {
+      setFocusedSopId(null);
+    }
+  }, [flatVisibleSops, focusedSopId]);
+
+  // Keyboard-first Dashboard navigation: / search, J/K or Arrows move, Enter opens, Esc clears
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (sopToDelete) return;
+      if (document.querySelector("dialog[open]")) return;
+
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName;
+      const isInputFocused =
+        tagName === "INPUT" ||
+        tagName === "TEXTAREA" ||
+        tagName === "SELECT" ||
+        Boolean(target?.isContentEditable);
+
+      if (event.key === "Escape") {
+        if (target === searchInputRef.current) {
+          searchInputRef.current?.blur();
+          return;
+        }
+        if (focusedSopId) {
+          setFocusedSopId(null);
+        }
+        return;
+      }
+
+      if (isInputFocused) return;
+
+      if (event.key === "/") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (flatVisibleSops.length === 0) return;
+
+      if (event.key === "j" || event.key === "ArrowDown") {
+        event.preventDefault();
+        const currentIndex = focusedSopId
+          ? flatVisibleSops.findIndex((s) => s.id === focusedSopId)
+          : -1;
+        const nextIndex =
+          currentIndex < flatVisibleSops.length - 1 ? currentIndex + 1 : 0;
+        const nextSop = flatVisibleSops[nextIndex];
+        if (nextSop) {
+          setFocusedSopId(nextSop.id);
+          rowRefs.current[nextSop.id]?.scrollIntoView({
+            block: "nearest",
+          });
+        }
+      } else if (event.key === "k" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const currentIndex = focusedSopId
+          ? flatVisibleSops.findIndex((s) => s.id === focusedSopId)
+          : flatVisibleSops.length;
+        const prevIndex =
+          currentIndex > 0 ? currentIndex - 1 : flatVisibleSops.length - 1;
+        const prevSop = flatVisibleSops[prevIndex];
+        if (prevSop) {
+          setFocusedSopId(prevSop.id);
+          rowRefs.current[prevSop.id]?.scrollIntoView({
+            block: "nearest",
+          });
+        }
+      } else if (event.key === "Enter" && focusedSopId) {
+        const isButtonOrLink =
+          target?.tagName === "BUTTON" || target?.tagName === "A";
+        if (!isButtonOrLink) {
+          event.preventDefault();
+          router.push(`/sops/${focusedSopId}`);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [flatVisibleSops, focusedSopId, router, sopToDelete]);
+
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     selectedCategoryId !== "all" ||
@@ -148,6 +252,40 @@ export function DashboardFeed({
     () => sops.filter((s) => s.status === "draft").length,
     [sops]
   );
+
+  const handleToggleStatus = async (sop: DashboardSop) => {
+    if (!canCreateOrEdit || togglingSopId === sop.id) return;
+    const nextStatus: SopStatus =
+      sop.status === "published" ? "draft" : "published";
+
+    setTogglingSopId(sop.id);
+    setSops((prev) =>
+      prev.map((item) =>
+        item.id === sop.id ? { ...item, status: nextStatus } : item
+      )
+    );
+
+    const result = await toggleSopStatusAction(sop.id, nextStatus);
+    setTogglingSopId(null);
+
+    if (result.error) {
+      // Roll back optimistic status on failure
+      setSops((prev) =>
+        prev.map((item) =>
+          item.id === sop.id ? { ...item, status: sop.status } : item
+        )
+      );
+      toast.error(result.error);
+      return;
+    }
+
+    toast.success(
+      nextStatus === "published"
+        ? `Published "${sop.title}"`
+        : `Moved "${sop.title}" to drafts`
+    );
+    router.refresh();
+  };
 
   const handleDuplicate = async (sop: DashboardSop) => {
     setDuplicatingSopId(sop.id);
@@ -185,9 +323,9 @@ export function DashboardFeed({
 
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 space-y-8">
-      {/* Top Bar: Title + Search + Status & Category Filter Pills */}
+      {/* Top Bar: Title + Search + Status & Category Filters */}
       <header className="space-y-5">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               Workspace SOPs
@@ -199,7 +337,7 @@ export function DashboardFeed({
 
           <div className="relative w-full sm:w-80">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -209,38 +347,45 @@ export function DashboardFeed({
               enterKeyHint="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search SOPs or step content..."
-              className="pl-10 pr-9"
+              placeholder="Search SOPs or steps..."
+              className="pl-9 pr-14"
             />
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
+              >
+                /
+              </kbd>
             )}
           </div>
         </div>
 
-        {/* Category Filter Pills + Manager/CEO Status Switcher */}
+        {/* Category Filter Tabs + Manager/CEO Status Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="group"
             aria-label="Filter by category"
-            className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1"
+            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1"
           >
             <button
               type="button"
               aria-pressed={selectedCategoryId === "all"}
               onClick={() => setSelectedCategoryId("all")}
               className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                "shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                 selectedCategoryId === "all"
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+                  ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                  : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
               )}
             >
               All ({sops.length})
@@ -255,10 +400,10 @@ export function DashboardFeed({
                   aria-pressed={isSelected}
                   onClick={() => setSelectedCategoryId(category.id)}
                   className={cn(
-                    "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                    "shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                     isSelected
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+                      ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                      : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
                   )}
                 >
                   {category.name}
@@ -267,46 +412,61 @@ export function DashboardFeed({
             })}
           </div>
 
-          {canCreateOrEdit && sops.length > 0 && (
-            <div
-              role="group"
-              aria-label="Filter by status"
-              className="flex shrink-0 items-center rounded-xl border border-border bg-surface p-0.5 text-xs"
-            >
-              {(
-                [
-                  { id: "all", label: "All" },
-                  { id: "published", label: "Published" },
-                  { id: "draft", label: `Drafts (${draftCount})` },
-                ] as const
-              ).map((item) => {
-                const active = statusFilter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setStatusFilter(item.id)}
-                    className={cn(
-                      "rounded-lg px-2.5 py-1 font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                      active
-                        ? "bg-surface-hover text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="flex shrink-0 items-center gap-3">
+            {flatVisibleSops.length > 0 && (
+              <span className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:inline-flex">
+                <kbd className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium">
+                  J
+                </kbd>
+                <span>/</span>
+                <kbd className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium">
+                  K
+                </kbd>
+                <span>navigate</span>
+              </span>
+            )}
+
+            {canCreateOrEdit && sops.length > 0 && (
+              <div
+                role="group"
+                aria-label="Filter by status"
+                className="flex shrink-0 items-center rounded-md bg-surface-elevated p-0.5 text-xs"
+              >
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "published", label: "Published" },
+                    { id: "draft", label: `Drafts (${draftCount})` },
+                  ] as const
+                ).map((item) => {
+                  const active = statusFilter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(item.id)}
+                      className={cn(
+                        "rounded px-2.5 py-1 font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                        active
+                          ? "bg-surface text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
       {sops.length === 0 && categories.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface px-6 py-16 text-center space-y-3">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+        <div className="relative rounded-[10px] bg-surface px-6 py-16 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-3">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
             <FileText
               className="h-5 w-5 text-muted-foreground"
               aria-hidden="true"
@@ -321,21 +481,33 @@ export function DashboardFeed({
               : "Published SOPs from your team will appear here once created."}
           </p>
           {canCreateOrEdit && (
-            <div className="pt-2">
+            <div className="relative inline-block pt-2">
               <Link
                 href="/sops/new"
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={dismissNewSopCoachmark}
+                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>New SOP</span>
               </Link>
+
+              {showNewSopCoachmark && (
+                <SopCoachmark
+                  title="Create your first SOP"
+                  description="Open the step-by-step builder, upload or paste screenshots, format instructions cleanly, and publish for your team."
+                  arrowSide="top"
+                  onNext={dismissNewSopCoachmark}
+                  onSkip={dismissNewSopCoachmark}
+                  className="mx-auto mt-3 text-left"
+                />
+              )}
             </div>
           )}
         </div>
       ) : groupedSections.length === 0 ||
         (hasActiveFilters && filteredSops.length === 0) ? (
-        <div className="rounded-2xl border border-border bg-surface px-6 py-16 text-center space-y-3">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+        <div className="rounded-[10px] bg-surface px-6 py-16 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-3">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
             <Search
               className="h-5 w-5 text-muted-foreground"
               aria-hidden="true"
@@ -366,7 +538,7 @@ export function DashboardFeed({
             {canCreateOrEdit && !searchQuery.trim() && (
               <Link
                 href="/sops/new"
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>New SOP</span>
@@ -377,24 +549,23 @@ export function DashboardFeed({
       ) : (
         <div className="space-y-9">
           {groupedSections.map(({ category, items }) => (
-            <section key={category.id} className="space-y-3.5">
-              {/* Category Header with Full-Width Horizontal Divider Line */}
-              <div className="flex items-center gap-4">
-                <h2 className="shrink-0 text-sm font-medium text-foreground">
+            <section key={category.id} className="space-y-3">
+              {/* Quiet typographic Category Header — fewer alignment lines */}
+              <div className="flex items-baseline justify-between gap-4 px-1">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                   {category.name}
                 </h2>
-                <div className="h-px flex-1 bg-border" aria-hidden="true" />
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
                   {items.length} {items.length === 1 ? "SOP" : "SOPs"}
                 </span>
               </div>
 
               {items.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border px-5 py-4 text-xs text-muted-foreground">
+                <div className="rounded-lg bg-surface/70 px-4 py-3.5 text-xs text-muted-foreground">
                   No SOPs in this category yet.
                 </div>
               ) : (
-                <ul className="space-y-2.5">
+                <ul className="space-y-2">
                   {items.map((sop) => {
                     const showDelete = canDeleteSop(
                       userRole,
@@ -402,20 +573,30 @@ export function DashboardFeed({
                       currentUserId
                     );
                     const isDuplicatingThis = duplicatingSopId === sop.id;
+                    const isTogglingThis = togglingSopId === sop.id;
+                    const isKeyboardFocused = focusedSopId === sop.id;
 
                     return (
                       <li
                         key={sop.id}
-                        className="group relative flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface-elevated px-5 py-4 transition-[background-color,border-color,transform] duration-150 hover:-translate-y-[1px] hover:border-border-strong hover:bg-surface-hover sm:flex-row sm:items-center"
+                        ref={(el) => {
+                          rowRefs.current[sop.id] = el;
+                        }}
+                        className={cn(
+                          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-4 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
+                          isKeyboardFocused &&
+                            "bg-surface-elevated ring-2 ring-accent-indigo/75 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-accent-indigo"
+                        )}
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
                               href={`/sops/${sop.id}`}
-                              className="truncate text-[15px] font-medium text-foreground focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                              className="truncate text-[15px] font-medium text-foreground focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
                             >
                               {sop.title}
                             </Link>
+
                             {sop.status === "draft" && (
                               <Badge variant="draft">Draft</Badge>
                             )}
@@ -432,20 +613,69 @@ export function DashboardFeed({
                         </div>
 
                         <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
-                          <span className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+                          {canCreateOrEdit && (
+                            <Tooltip
+                              content={
+                                sop.status === "published"
+                                  ? "Click to move to drafts"
+                                  : "Click to publish"
+                              }
+                            >
+                              <button
+                                type="button"
+                                disabled={isTogglingThis}
+                                onClick={() => handleToggleStatus(sop)}
+                                aria-label={
+                                  sop.status === "published"
+                                    ? `Move ${sop.title} to drafts`
+                                    : `Publish ${sop.title}`
+                                }
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-50",
+                                  sop.status === "published"
+                                    ? "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)] hover:opacity-85"
+                                    : "bg-[var(--draft-bg)] text-[var(--draft-text)] hover:opacity-85"
+                                )}
+                              >
+                                {isTogglingThis ? (
+                                  <Loader2
+                                    className="h-3 w-3 animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                      "h-1.5 w-1.5 rounded-full",
+                                      sop.status === "published"
+                                        ? "bg-[var(--emerald-badge-text)]"
+                                        : "bg-[var(--draft-text)]"
+                                    )}
+                                  />
+                                )}
+                                <span>
+                                  {sop.status === "published"
+                                    ? "Published"
+                                    : "Draft"}
+                                </span>
+                              </button>
+                            </Tooltip>
+                          )}
+
+                          <span className="whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
                             {sop.step_count}{" "}
                             {sop.step_count === 1 ? "step" : "steps"}
                           </span>
 
                           {canCreateOrEdit && (
-                            <div className="flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                            <div className="fade-group flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                               <Tooltip content="Duplicate as draft">
                                 <button
                                   type="button"
                                   disabled={isDuplicatingThis}
                                   onClick={() => handleDuplicate(sop)}
                                   aria-label={`Duplicate ${sop.title}`}
-                                  className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                                 >
                                   {isDuplicatingThis ? (
                                     <Loader2
@@ -465,7 +695,7 @@ export function DashboardFeed({
                                 <Link
                                   href={`/sops/${sop.id}/edit`}
                                   aria-label={`Edit ${sop.title}`}
-                                  className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                   <Pencil
                                     className="h-4 w-4"
@@ -480,7 +710,7 @@ export function DashboardFeed({
                                     type="button"
                                     onClick={() => setSopToDelete(sop)}
                                     aria-label={`Delete ${sop.title}`}
-                                    className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                                   >
                                     <Trash2
                                       className="h-4 w-4"
@@ -504,12 +734,13 @@ export function DashboardFeed({
 
       <ConfirmDialog
         open={Boolean(sopToDelete)}
-        title="Delete SOP"
+        title="Delete SOP immediately"
         description={
           sopToDelete
-            ? `Are you sure you want to permanently delete "${sopToDelete.title}"? This action cannot be undone.`
+            ? `Permanently delete "${sopToDelete.title}" along with all its steps and uploaded images?`
             : ""
         }
+        urgencyNote="Immediate and irreversible — team members will lose access right away."
         confirmLabel="Delete SOP"
         isLoading={isDeleting}
         onConfirm={handleConfirmDelete}

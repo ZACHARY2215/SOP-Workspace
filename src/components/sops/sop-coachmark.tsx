@@ -35,7 +35,7 @@ export function SopCoachmark({
       role="status"
       aria-live="polite"
       className={cn(
-        "relative z-30 w-64 rounded-2xl border border-[var(--indigo-badge-border)] bg-surface p-3.5 text-left shadow-xl",
+        "relative z-30 w-64 rounded-[10px] bg-surface p-3.5 text-left shadow-[0_10px_28px_var(--shadow-color-strong)] ring-1 ring-accent-indigo/35",
         className
       )}
     >
@@ -43,7 +43,7 @@ export function SopCoachmark({
       <span
         aria-hidden="true"
         className={cn(
-          "absolute h-2.5 w-2.5 rotate-45 border-[var(--indigo-badge-border)] bg-surface",
+          "absolute h-2.5 w-2.5 rotate-45 border-accent-indigo/35 bg-surface",
           arrowSide === "top" && "-top-1.5 left-6 border-l border-t",
           arrowSide === "bottom" && "-bottom-1.5 left-6 border-r border-b",
           arrowSide === "left" && "top-4 -left-1.5 border-l border-b"
@@ -84,7 +84,7 @@ export function SopCoachmark({
             <button
               type="button"
               onClick={onSkip}
-              className="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+              className="whitespace-nowrap rounded px-1 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               Skip tips
             </button>
@@ -94,7 +94,7 @@ export function SopCoachmark({
         <button
           type="button"
           onClick={onNext}
-          className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          className="whitespace-nowrap rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
           {nextLabel ?? (isLast ? "Got it" : "Next")}
         </button>

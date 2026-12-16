@@ -6,6 +6,7 @@ import {
   FileText,
   FolderKanban,
   LayoutDashboard,
+  Loader2,
   Moon,
   Plus,
   Search,
@@ -14,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/lib/theme";
 import type { SopStatus } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
@@ -33,8 +35,6 @@ export interface CommandCategoryItem {
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
-  sops: CommandSopItem[];
-  categories: CommandCategoryItem[];
   canCreate: boolean;
   canManageTeam: boolean;
 }
@@ -49,21 +49,79 @@ interface CommandOption {
   onSelect: () => void;
 }
 
+const INDEX_CACHE_TTL_MS = 30_000;
+
 export function CommandPalette({
   open,
   onClose,
-  sops,
-  categories,
   canCreate,
   canManageTeam,
 }: CommandPaletteProps) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastFetchedRef = useRef<number>(0);
   const { resolvedTheme, toggleQuick } = useTheme();
 
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [sops, setSops] = useState<CommandSopItem[]>([]);
+  const [categories, setCategories] = useState<CommandCategoryItem[]>([]);
+  const [isLoadingIndex, setIsLoadingIndex] = useState(false);
+
+  // Lazy-fetch SOPs & categories when Command Palette opens, with 30s TTL cache
+  useEffect(() => {
+    if (!open) return;
+    const now = Date.now();
+    if (
+      lastFetchedRef.current > 0 &&
+      now - lastFetchedRef.current < INDEX_CACHE_TTL_MS
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingIndex(true);
+
+    const supabase = createClient();
+    Promise.all([
+      supabase
+        .from("categories")
+        .select("id, name")
+        .order("name", { ascending: true }),
+      supabase
+        .from("sops")
+        .select("id, title, category_id, status")
+        .order("updated_at", { ascending: false })
+        .limit(100),
+    ])
+      .then(([{ data: categoriesData }, { data: sopsData }]) => {
+        if (cancelled) return;
+        const cats: CommandCategoryItem[] = (categoriesData ?? []).map((c) => ({
+          id: c.id,
+          name: c.name,
+        }));
+        const catMap = new Map(cats.map((c) => [c.id, c.name]));
+
+        const loadedSops: CommandSopItem[] = (sopsData ?? []).map((s) => ({
+          id: s.id,
+          title: s.title,
+          category_name: catMap.get(s.category_id) ?? "Uncategorized",
+          status: s.status as SopStatus,
+        }));
+
+        setCategories(cats);
+        setSops(loadedSops);
+        lastFetchedRef.current = Date.now();
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingIndex(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -128,7 +186,7 @@ export function CommandPalette({
             {
               id: "action-new-sop",
               label: "Create new SOP",
-              subtitle: "Open the step-by-step SOP builder",
+              subtitle: "Open builder",
               group: "Actions" as const,
               icon: Plus,
               onSelect: () => go("/sops/new"),
@@ -173,7 +231,7 @@ export function CommandPalette({
           resolvedTheme === "dark"
             ? "Switch to Light mode"
             : "Switch to Dark mode",
-        subtitle: "Toggle color theme",
+        subtitle: "Toggle theme",
         group: "Actions",
         icon: resolvedTheme === "dark" ? Sun : Moon,
         onSelect: () => {
@@ -256,13 +314,20 @@ export function CommandPalette({
       aria-label="Command palette"
       onClose={onClose}
       {...({ closedby: "any" } as Record<string, string>)}
-      className="mt-20 mx-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-border bg-surface p-0 text-foreground shadow-2xl"
+      className="mt-20 mx-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-[10px] bg-surface p-0 text-foreground shadow-[0_18px_48px_var(--shadow-color-strong)] ring-1 ring-border"
     >
-      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <Search
-          className="h-4 w-4 shrink-0 text-muted-foreground"
-          aria-hidden="true"
-        />
+      <div className="flex items-center gap-3 border-b border-border/80 px-4 py-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
+        {isLoadingIndex ? (
+          <Loader2
+            className="h-4 w-4 shrink-0 animate-spin text-accent-indigo"
+            aria-hidden="true"
+          />
+        ) : (
+          <Search
+            className="h-4 w-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+        )}
         <input
           ref={inputRef}
           type="text"
@@ -271,9 +336,9 @@ export function CommandPalette({
           onKeyDown={handleKeyDown}
           placeholder="Search SOPs, categories, or commands..."
           aria-label="Search SOPs, categories, or commands"
-          className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+          className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
         />
-        <kbd className="rounded border border-border bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+        <kbd className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
           ESC
         </kbd>
       </div>
@@ -281,7 +346,9 @@ export function CommandPalette({
       <div className="max-h-[360px] overflow-y-auto p-2">
         {options.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            No matching SOPs or commands.
+            {isLoadingIndex
+              ? "Loading workspace index..."
+              : "No matching SOPs or commands."}
           </p>
         ) : (
           <ul role="listbox" aria-label="Results" className="space-y-0.5">
@@ -298,9 +365,9 @@ export function CommandPalette({
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={option.onSelect}
                     className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors cursor-pointer",
+                      "relative flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
-                        ? "bg-surface-hover text-foreground"
+                        ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                         : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
                     )}
                   >
@@ -323,7 +390,7 @@ export function CommandPalette({
                     </span>
 
                     {option.subtitle && (
-                      <span className="shrink-0 text-xs text-muted-foreground">
+                      <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                         {option.subtitle}
                       </span>
                     )}

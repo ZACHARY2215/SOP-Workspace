@@ -111,7 +111,7 @@ export function CreateCategoryDialog({
         if (isPending) event.preventDefault();
       }}
       {...({ closedby: isPending ? "none" : "any" } as Record<string, string>)}
-      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-surface p-6 text-foreground shadow-2xl"
+      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[10px] bg-surface p-6 text-foreground shadow-[0_14px_40px_var(--shadow-color-strong)] ring-1 ring-border"
     >
       <div className="flex items-center justify-between gap-3">
         <h1
@@ -125,7 +125,7 @@ export function CreateCategoryDialog({
           onClick={onClose}
           disabled={isPending}
           aria-label="Close modal"
-          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

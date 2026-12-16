@@ -19,7 +19,7 @@ export function ThemeQuickToggle() {
       onClick={() => toggleQuick()}
       aria-label={label}
       title={label}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-elevated text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
     >
       {mounted && !isDark ? (
         <Moon className="h-4 w-4" aria-hidden="true" />
@@ -75,10 +75,10 @@ export function ThemeSelector() {
             aria-checked={selected}
             onClick={() => setPreference(opt.value)}
             className={cn(
-              "flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              "flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
               selected
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-surface-elevated text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                : "bg-surface-elevated text-muted-foreground hover:bg-surface-hover hover:text-foreground"
             )}
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -87,7 +87,7 @@ export function ThemeSelector() {
               <span
                 className={cn(
                   "text-xs",
-                  selected ? "opacity-80" : "text-muted-foreground"
+                  selected ? "opacity-85" : "text-muted-foreground"
                 )}
               >
                 {opt.hint}

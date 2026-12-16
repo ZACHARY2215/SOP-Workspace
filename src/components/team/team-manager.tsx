@@ -146,7 +146,7 @@ export function TeamManager({
       {!serviceRoleConfigured && (
         <div
           role="status"
-          className="rounded-2xl border border-border bg-surface px-5 py-4 text-xs leading-relaxed text-muted-foreground"
+          className="rounded-[10px] bg-surface px-5 py-4 text-xs leading-relaxed text-muted-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border"
         >
           <span className="font-medium text-foreground">
             Service role key required:
@@ -221,7 +221,7 @@ export function TeamManager({
                 <select
                   id="invite-role"
                   disabled={isInviting || !serviceRoleConfigured}
-                  className="h-10 w-full rounded-xl border border-border bg-surface-elevated px-3 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  className="h-9 w-full rounded-md bg-surface-elevated px-3 text-sm text-foreground ring-1 ring-inset ring-border transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                   {...inviteForm.register("role")}
                 >
                   <option value="worker">Worker</option>
@@ -335,10 +335,10 @@ export function TeamManager({
                             <img
                               src={member.signed_avatar_url}
                               alt={displayName}
-                              className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
+                              className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-border"
                             />
                           ) : (
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-hover text-xs font-semibold text-foreground">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs font-semibold text-foreground">
                               {getInitials(member.full_name, member.email)}
                             </div>
                           )}
@@ -390,7 +390,7 @@ export function TeamManager({
                                 event.target.value as UserRole
                               )
                             }
-                            className="h-8 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                            className="h-8 rounded-md bg-surface-elevated px-2.5 text-xs font-medium text-foreground ring-1 ring-inset ring-border transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                           >
                             <option value="worker">Worker</option>
                             <option value="manager">Manager</option>
@@ -449,7 +449,7 @@ export function TeamManager({
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
-                    <code className="rounded border border-border bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px]">
+                    <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
                       {entry.action}
                     </code>
                     <span className="whitespace-nowrap">

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   description: string;
+  urgencyNote?: string;
   confirmLabel?: string;
   cancelLabel?: string;
   isLoading?: boolean;
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  urgencyNote = "Permanent action — cannot be undone.",
   confirmLabel = "Delete",
   cancelLabel = "Cancel",
   isLoading = false,
@@ -88,21 +90,32 @@ export function ConfirmDialog({
         }
       }}
       {...({ closedby: isLoading ? "none" : "any" } as Record<string, string>)}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-surface p-6 text-foreground shadow-2xl"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[10px] bg-surface p-6 text-foreground shadow-[0_14px_40px_var(--shadow-color-strong)] ring-1 ring-border"
     >
-      <div className="space-y-2">
-        <h1
-          id={titleId}
-          className="text-base font-semibold tracking-tight text-foreground"
-        >
-          {title}
-        </h1>
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <AlertTriangle
+            className="h-4 w-4 shrink-0 text-[var(--destructive-text)]"
+            aria-hidden="true"
+          />
+          <h1
+            id={titleId}
+            className="text-base font-semibold tracking-tight text-foreground"
+          >
+            {title}
+          </h1>
+        </div>
         <p
           id={descriptionId}
           className="text-sm leading-relaxed text-muted-foreground"
         >
           {description}
         </p>
+        {urgencyNote && (
+          <p className="rounded-md bg-[var(--destructive-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--destructive-text)]">
+            {urgencyNote}
+          </p>
+        )}
       </div>
 
       <div className="mt-6 flex items-center justify-end gap-2.5">
@@ -124,7 +137,7 @@ export function ConfirmDialog({
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Working...</span>
+              <span>Deleting...</span>
             </>
           ) : (
             confirmLabel

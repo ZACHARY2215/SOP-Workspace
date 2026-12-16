@@ -40,10 +40,15 @@ export const sopStepInputSchema = z.object({
   description: z
     .string()
     .trim()
-    .max(10000, "Step description must be 10,000 characters or fewer.")
+    .max(25000, "Step description must be 25,000 characters or fewer.")
     .optional()
     .default(""),
   imagePath: z.string().nullable().optional().default(null),
+});
+
+export const toggleSopStatusSchema = z.object({
+  sopId: uuidSchema,
+  status: z.enum(["draft", "published"]),
 });
 
 export const saveSopSchema = z.object({

@@ -234,7 +234,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
             </div>
             <span
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                "rounded-md px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
                 roleMeta.badgeClass
               )}
             >
@@ -251,10 +251,10 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
               <img
                 src={avatarUrl}
                 alt={watchedName || profile.email || "Profile avatar"}
-                className="h-16 w-16 shrink-0 rounded-full border border-border object-cover"
+                className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-border"
               />
             ) : (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-surface-hover text-lg font-semibold text-foreground">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-surface-hover text-lg font-semibold text-foreground">
                 {getInitials(watchedName, profile.email)}
               </div>
             )}
@@ -449,7 +449,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                         : "Show current password"
                     }
                     aria-pressed={showCurrentPassword}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     {showCurrentPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -513,7 +513,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                         : "Show new password"
                     }
                     aria-pressed={showNewPassword}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     {showNewPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />

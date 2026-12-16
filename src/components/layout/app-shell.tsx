@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   FolderKanban,
-  Layers,
   LayoutDashboard,
   Menu,
   Plus,
@@ -13,12 +12,8 @@ import {
   Users,
   X,
 } from "lucide-react";
-import {
-  CommandPalette,
-  type CommandCategoryItem,
-  type CommandSopItem,
-} from "@/components/layout/command-palette";
-import { SopCoachmark } from "@/components/sops/sop-coachmark";
+import { CommandPalette } from "@/components/layout/command-palette";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { NavLink } from "@/components/ui/nav-link";
 import { ThemeQuickToggle } from "@/components/ui/theme-toggle";
 import {
@@ -30,29 +25,15 @@ import {
 import type { AuthenticatedProfile } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 
-const NEW_SOP_COACHMARK_KEY = "sop_coachmark_new_sop_dismissed";
-
 interface AppShellProps {
   profile: AuthenticatedProfile;
-  categoryCount: number;
-  totalSopCount: number;
-  commandSops: CommandSopItem[];
-  commandCategories: CommandCategoryItem[];
   children: React.ReactNode;
 }
 
-export function AppShell({
-  profile,
-  categoryCount,
-  totalSopCount,
-  commandSops,
-  commandCategories,
-  children,
-}: AppShellProps) {
+export function AppShell({ profile, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [showNewSopCoachmark, setShowNewSopCoachmark] = useState(false);
 
   const canCreate = canCreateOrEditSop(profile.role);
   const showTeamLink = canManageTeam(profile.role);
@@ -62,21 +43,6 @@ export function AppShell({
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!canCreate || totalSopCount > 0 || pathname !== "/") {
-      setShowNewSopCoachmark(false);
-      return;
-    }
-    try {
-      const dismissed = localStorage.getItem(NEW_SOP_COACHMARK_KEY);
-      if (!dismissed) {
-        setShowNewSopCoachmark(true);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [canCreate, pathname, totalSopCount]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -91,28 +57,19 @@ export function AppShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
 
-  const dismissNewSopCoachmark = () => {
-    setShowNewSopCoachmark(false);
-    try {
-      localStorage.setItem(NEW_SOP_COACHMARK_KEY, "1");
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
   const isDashboardActive = pathname === "/" || pathname.startsWith("/sops");
   const isCategoriesActive = pathname.startsWith("/categories");
   const isTeamActive = pathname.startsWith("/team");
   const isAccountActive = pathname.startsWith("/account");
 
   return (
-    <div className="min-h-[100dvh] bg-background text-foreground flex">
+    <div className="min-h-svh bg-background text-foreground flex">
       {/* Mobile Drawer Backdrop */}
       {mobileMenuOpen && (
         <div
           aria-hidden="true"
           onClick={() => setMobileMenuOpen(false)}
-          className="no-print fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"
+          className="no-print fixed inset-0 z-40 bg-[#080A12]/72 md:hidden"
         />
       )}
 
@@ -120,21 +77,19 @@ export function AppShell({
       <aside
         aria-label="Sidebar"
         className={cn(
-          "no-print fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[240px] shrink-0 flex-col border-r border-border bg-surface transition-transform duration-200 ease-out md:sticky md:top-0 md:translate-x-0",
+          "no-print fixed inset-y-0 left-0 z-50 flex h-svh w-[240px] shrink-0 flex-col border-r border-border bg-surface transition-transform duration-200 ease-out md:sticky md:top-0 md:translate-x-0",
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        {/* Top Brand + + New SOP + Quick Search */}
+        {/* Top Brand + New SOP + Quick Search */}
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between px-1">
             <Link
               href="/"
-              className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-surface-elevated">
-                <Layers className="h-4 w-4 text-foreground" aria-hidden="true" />
-              </div>
-              <span className="text-sm font-semibold tracking-tight text-foreground">
+              <BrandMark className="h-6 w-6" />
+              <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">
                 SOP Workspace
               </span>
             </Link>
@@ -143,52 +98,39 @@ export function AppShell({
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation"
-              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden cursor-pointer"
+              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           {canCreate && (
-            <div className="relative">
-              <NavLink
-                href="/sops/new"
-                className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-              >
-                <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
-                <span>New SOP</span>
-              </NavLink>
-
-              {showNewSopCoachmark && (
-                <SopCoachmark
-                  title="Create your first SOP"
-                  description="Click here to open the step-by-step builder, upload or paste screenshots, and publish guides for your team."
-                  arrowSide="top"
-                  onNext={dismissNewSopCoachmark}
-                  onSkip={dismissNewSopCoachmark}
-                  className="hidden md:block absolute left-0 top-full mt-2.5"
-                />
-              )}
-            </div>
+            <NavLink
+              href="/sops/new"
+              className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
+              <span>New SOP</span>
+            </NavLink>
           )}
 
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label="Open command palette"
-            className="flex h-9 w-full items-center justify-between rounded-xl border border-border bg-surface-elevated px-3 text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            className="flex h-8 w-full items-center justify-between whitespace-nowrap rounded-md bg-surface-elevated px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Quick jump...</span>
             </span>
-            <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
               ⌘K
             </kbd>
           </button>
         </div>
 
-        {/* Navigation Links */}
+        {/* Navigation Links (active highlight signal passes past text via full-bleed left indicator) */}
         <nav
           aria-label="Workspace navigation"
           className="flex-1 space-y-1 overflow-y-auto px-3 py-1"
@@ -197,9 +139,9 @@ export function AppShell({
             href="/"
             aria-current={isDashboardActive ? "page" : undefined}
             className={cn(
-              "flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isDashboardActive
-                ? "bg-surface-hover text-foreground"
+                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
@@ -221,9 +163,9 @@ export function AppShell({
             href="/categories"
             aria-current={isCategoriesActive ? "page" : undefined}
             className={cn(
-              "flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isCategoriesActive
-                ? "bg-surface-hover text-foreground"
+                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
@@ -239,9 +181,6 @@ export function AppShell({
               />
               <span>Categories</span>
             </span>
-            <span className="rounded-md border border-border bg-surface-elevated px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-              {categoryCount}
-            </span>
           </NavLink>
 
           {showTeamLink && (
@@ -249,9 +188,9 @@ export function AppShell({
               href="/team"
               aria-current={isTeamActive ? "page" : undefined}
               className={cn(
-                "flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isTeamActive
-                  ? "bg-surface-hover text-foreground"
+                  ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                   : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
               )}
             >
@@ -272,12 +211,12 @@ export function AppShell({
         </nav>
 
         {/* Bottom Pinned Account Link + Quick Theme Toggle */}
-        <div className="flex items-center gap-2 border-t border-border p-3">
+        <div className="flex items-center gap-2 border-t border-border/70 p-3">
           <NavLink
             href="/account"
             aria-current={isAccountActive ? "page" : undefined}
             className={cn(
-              "flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isAccountActive
                 ? "bg-surface-hover"
                 : "hover:bg-surface-elevated"
@@ -288,10 +227,10 @@ export function AppShell({
               <img
                 src={profile.signedAvatarUrl}
                 alt={displayName}
-                className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
+                className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-border"
               />
             ) : (
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-hover text-xs font-semibold text-foreground">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs font-semibold text-foreground">
                 {getInitials(profile.full_name, profile.email)}
               </div>
             )}
@@ -302,7 +241,7 @@ export function AppShell({
               </p>
               <span
                 className={cn(
-                  "mt-0.5 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                  "mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium leading-none",
                   roleMeta.badgeClass
                 )}
               >
@@ -317,23 +256,24 @@ export function AppShell({
 
       {/* Main Content Wrapper */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Header */}
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur-md md:hidden">
+        {/* Mobile Header (compositor-safe solid background) */}
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:hidden">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation"
             aria-expanded={mobileMenuOpen}
-            className="-ml-2 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            className="-ml-2 rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
 
           <Link
             href="/"
-            className="text-sm font-semibold tracking-tight text-foreground"
+            className="flex items-center gap-2 whitespace-nowrap rounded-md px-1 py-0.5 text-sm font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            SOP Workspace
+            <BrandMark className="h-5 w-5" />
+            <span>SOP Workspace</span>
           </Link>
 
           <div className="flex items-center gap-1.5">
@@ -341,7 +281,7 @@ export function AppShell({
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open quick jump"
-              className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground cursor-pointer"
+              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -349,7 +289,7 @@ export function AppShell({
               <Link
                 href="/sops/new"
                 aria-label="Create new SOP"
-                className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+                className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>New</span>
@@ -364,8 +304,6 @@ export function AppShell({
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
-        sops={commandSops}
-        categories={commandCategories}
         canCreate={canCreate}
         canManageTeam={showTeamLink}
       />

@@ -10,6 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { RichTextEditor } from "@/components/sops/rich-text-editor";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -70,11 +71,11 @@ export function StepBuilderCard({
 
   const validateAndSelectFile = (file: File) => {
     if (!isAllowedImageType(file.type)) {
-      toast.error("Use a PNG, JPEG, WebP, or GIF image.");
+      toast.error("Unsupported file format. Use a PNG, JPEG, WebP, or GIF image.");
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      toast.error("Image must be 10 MB or smaller.");
+      toast.error("Image exceeds limit. File must be 10 MB or smaller.");
       return;
     }
     onSelectImage(file);
@@ -117,14 +118,14 @@ export function StepBuilderCard({
     <section
       onPaste={handlePaste}
       aria-label={`Step ${index + 1}`}
-      className="rounded-2xl border border-border bg-surface p-4 sm:p-5 space-y-4"
+      className="rounded-[10px] bg-surface p-4 sm:p-5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70 space-y-4"
     >
       {/* 1. Step Title Input + Top-Right Controls */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface-elevated text-xs font-semibold tabular-nums text-muted-foreground"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-xs font-semibold tabular-nums text-foreground"
           >
             {index + 1}
           </span>
@@ -152,7 +153,7 @@ export function StepBuilderCard({
                 onClick={onMoveUp}
                 disabled={disabled || index === 0}
                 aria-label={`Move step ${index + 1} up`}
-                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <ChevronUp className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -163,7 +164,7 @@ export function StepBuilderCard({
                 onClick={onMoveDown}
                 disabled={disabled || index === total - 1}
                 aria-label={`Move step ${index + 1} down`}
-                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -174,7 +175,7 @@ export function StepBuilderCard({
                 onClick={onRemoveStep}
                 disabled={disabled}
                 aria-label={`Delete step ${index + 1}`}
-                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -185,10 +186,10 @@ export function StepBuilderCard({
         {titleError && (
           <p
             id={titleErrorId}
-            className="flex items-center gap-1.5 pl-9.5 text-xs text-[var(--destructive-text)]"
+            className="flex items-center gap-1.5 pl-9.5 text-xs font-medium text-[var(--destructive-text)]"
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{titleError}</span>
+            <span>Required before saving: {titleError}</span>
           </p>
         )}
       </div>
@@ -211,7 +212,7 @@ export function StepBuilderCard({
 
       <div className="relative">
         {step.previewUrl ? (
-          <div className="group relative overflow-hidden rounded-xl border border-border bg-background">
+          <div className="group relative overflow-hidden rounded-lg bg-background">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={step.previewUrl}
@@ -219,12 +220,12 @@ export function StepBuilderCard({
               className="mx-auto max-h-[380px] w-full object-contain"
             />
 
-            <div className="absolute inset-0 flex items-center justify-center gap-2.5 bg-black/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+            <div className="fade-group eased-scrim-bottom absolute inset-0 flex items-center justify-center gap-2.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-elevated px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-surface px-3.5 py-2 text-xs font-medium text-foreground shadow-[0_4px_12px_var(--shadow-color-strong)] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Replace image</span>
@@ -233,7 +234,7 @@ export function StepBuilderCard({
                 type="button"
                 disabled={disabled}
                 onClick={onRemoveImage}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--destructive-border)] bg-[var(--destructive-bg)] px-3.5 py-2 text-xs font-medium text-[var(--destructive-text)] transition-colors hover:bg-[var(--destructive-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--destructive-bg)] px-3.5 py-2 text-xs font-medium text-[var(--destructive-text)] shadow-[0_4px_12px_var(--shadow-color-strong)] transition-colors hover:bg-[var(--destructive-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Remove</span>
@@ -262,14 +263,14 @@ export function StepBuilderCard({
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
             className={cn(
-              "flex min-h-[190px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
               isDragging
                 ? "border-accent-indigo bg-[var(--indigo-badge-bg)]"
-                : "border-border bg-surface-elevated/70 hover:border-border-strong hover:bg-surface-elevated"
+                : "border-border-strong bg-surface-elevated/60 hover:bg-surface-elevated"
             )}
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border-strong bg-surface text-foreground">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]">
               <Plus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
             </div>
             <div className="space-y-1">
@@ -278,11 +279,11 @@ export function StepBuilderCard({
               </p>
               <p className="text-xs text-muted-foreground">
                 Click to upload, drag &amp; drop, or paste with{" "}
-                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
                   Ctrl+V
                 </kbd>{" "}
                 /{" "}
-                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
                   Cmd+V
                 </kbd>
               </p>
@@ -304,19 +305,14 @@ export function StepBuilderCard({
         )}
       </div>
 
-      {/* 3. Auto-Expanding Description Textarea */}
+      {/* 3. Rich Text Formatted Description Editor */}
       <div>
-        <label htmlFor={descInputId} className="sr-only">
-          Step {index + 1} instructions
-        </label>
-        <textarea
+        <RichTextEditor
           id={descInputId}
-          rows={3}
+          ariaLabel={`Step ${index + 1} instructions`}
           value={step.description}
           disabled={disabled}
-          onChange={(event) => onChangeDescription(event.target.value)}
-          placeholder="Describe how to complete this step in detail..."
-          className="auto-grow-textarea rounded-xl border border-border bg-surface-elevated px-4 py-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+          onChange={onChangeDescription}
         />
       </div>
     </section>

@@ -3,25 +3,25 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs",
+          "bg-primary text-primary-foreground hover:bg-primary-hover shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)]",
         secondary:
-          "bg-surface-elevated text-foreground border border-border hover:bg-surface-hover",
+          "bg-surface-elevated text-foreground hover:bg-surface-hover",
         outline:
-          "bg-transparent border border-border text-foreground hover:bg-surface-elevated",
+          "bg-transparent ring-1 ring-inset ring-border text-foreground hover:bg-surface-elevated",
         ghost:
           "text-muted-foreground hover:text-foreground hover:bg-surface-elevated",
         destructive:
-          "bg-[var(--destructive-bg)] text-[var(--destructive-text)] border border-[var(--destructive-border)] hover:bg-[var(--destructive-bg-hover)]",
+          "bg-[var(--destructive-bg)] text-[var(--destructive-text)] hover:bg-[var(--destructive-bg-hover)]",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 px-3 text-xs rounded-lg",
-        lg: "h-11 px-5",
+        default: "h-9 px-3.5 py-2",
+        sm: "h-8 px-3 text-xs",
+        lg: "h-10 px-5",
         icon: "h-9 w-9",
       },
     },

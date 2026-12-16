@@ -15,7 +15,8 @@ export function Toaster(props: ToasterProps) {
           background: "var(--surface)",
           border: "1px solid var(--border)",
           color: "var(--foreground)",
-          borderRadius: "12px",
+          borderRadius: "8px",
+          boxShadow: "0 8px 24px var(--shadow-color-strong)",
         },
         classNames: {
           description: "text-muted-foreground",

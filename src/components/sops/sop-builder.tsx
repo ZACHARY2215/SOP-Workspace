@@ -470,8 +470,8 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* Sticky Top Bar */}
-      <div className="sticky top-14 z-20 border-b border-border bg-background/92 px-4 py-3.5 backdrop-blur-md sm:px-8 md:top-0">
+      {/* Sticky Top Bar (compositor-safe solid background) */}
+      <div className="sticky top-14 z-20 border-b border-border bg-background px-4 py-3.5 sm:px-8 md:top-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
@@ -522,10 +522,10 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 }}
                 aria-invalid={validationErrors.categoryId ? "true" : "false"}
                 className={cn(
-                  "h-10 min-w-[190px] max-w-[240px] rounded-xl border bg-surface-elevated px-3.5 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:border-accent-indigo focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+                  "h-9 min-w-[190px] max-w-[240px] rounded-md bg-surface-elevated px-3 text-sm text-foreground ring-1 ring-inset transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
                   validationErrors.categoryId
-                    ? "border-red-500/80"
-                    : "border-border"
+                    ? "ring-red-500/80"
+                    : "ring-border"
                 )}
               >
                 <option value="">Select category *</option>
@@ -544,7 +544,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                   disabled={isSaving}
                   onClick={() => setCategoryDialogOpen(true)}
                   aria-label="Create new category"
-                  className="h-10 w-10"
+                  className="h-9 w-9"
                 >
                   <FolderPlus className="h-4 w-4" aria-hidden="true" />
                 </Button>
@@ -573,7 +573,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 size="sm"
                 disabled={isSaving}
                 onClick={() => setTourStep(1)}
-                className="h-10 px-2.5 text-xs"
+                className="h-9 px-2.5 text-xs"
               >
                 <HelpCircle className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Guide</span>
@@ -582,7 +582,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
 
             <Link
               href={cancelHref}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-border bg-surface-elevated px-4 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Cancel
             </Link>
@@ -637,17 +637,17 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         </div>
 
         {(validationErrors.title || validationErrors.categoryId) && (
-          <div className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-4 text-xs text-[var(--destructive-text)]">
+          <div className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-4 text-xs font-medium text-[var(--destructive-text)]">
             {validationErrors.title && (
               <span className="inline-flex items-center gap-1.5">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                {validationErrors.title}
+                Required before saving: {validationErrors.title}
               </span>
             )}
             {validationErrors.categoryId && (
               <span className="inline-flex items-center gap-1.5">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                {validationErrors.categoryId}
+                Required before saving: {validationErrors.categoryId}
               </span>
             )}
           </div>
@@ -694,7 +694,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               aria-hidden="true"
               className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
             />
-            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-[background-color,border-color,transform] group-hover:border-border-strong group-hover:bg-surface-hover group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring">
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-md bg-surface px-4 py-2 text-sm font-medium text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border transition-[background-color,transform] duration-150 group-hover:bg-surface-hover group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring">
               <Plus className="h-4 w-4 text-accent-indigo" aria-hidden="true" />
               <span>Add Step</span>
             </span>

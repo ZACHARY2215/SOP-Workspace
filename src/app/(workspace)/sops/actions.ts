@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { canCreateOrEditSop } from "@/lib/auth/permissions";
+import { normalizeStepHtml, sanitizeStepHtml } from "@/lib/sops/rich-text";
 import { createClient } from "@/lib/supabase/server";
-import type { UserRole } from "@/lib/types/database";
+import type { SopStatus, UserRole } from "@/lib/types/database";
 import {
   saveSopSchema,
+  toggleSopStatusSchema,
   uuidSchema,
   type SaveSopPayload,
 } from "@/lib/validations/sop";
@@ -64,7 +66,7 @@ export async function saveSopAction(
       sop_id: sopId,
       step_order: index,
       title: step.title,
-      description: step.description || null,
+      description: sanitizeStepHtml(normalizeStepHtml(step.description)) || null,
       image_path: step.imagePath ?? null,
     }));
 
@@ -115,7 +117,7 @@ export async function saveSopAction(
       sop_id: sopId,
       step_order: index,
       title: step.title,
-      description: step.description || null,
+      description: sanitizeStepHtml(normalizeStepHtml(step.description)) || null,
       image_path: step.imagePath ?? null,
     }));
 
@@ -287,4 +289,66 @@ export async function duplicateSopAction(
   revalidatePath("/categories");
 
   return { sopId: newSopId };
+}
+
+export async function toggleSopStatusAction(
+  sopId: string,
+  nextStatus: SopStatus
+): Promise<{ status?: SopStatus; error?: string }> {
+  const parsed = toggleSopStatusSchema.safeParse({ sopId, status: nextStatus });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid SOP status update.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Your session expired. Sign in again." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const role = (profile?.role ?? "worker") as UserRole;
+  if (!canCreateOrEditSop(role)) {
+    return { error: "Only Managers and CEOs can change SOP status." };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from("sops")
+    .update({ status: parsed.data.status })
+    .eq("id", parsed.data.sopId)
+    .select("id, title, status")
+    .maybeSingle();
+
+  if (updateError) {
+    return { error: updateError.message };
+  }
+
+  if (!updated) {
+    return { error: "SOP not found or you do not have permission to edit it." };
+  }
+
+  await recordAuditEvent({
+    actorId: user.id,
+    action: "sop.status_changed",
+    entityType: "sop",
+    entityId: updated.id,
+    summary: `Changed "${updated.title}" to ${updated.status}`,
+    metadata: { status: updated.status },
+  });
+
+  revalidatePath("/", "layout");
+  revalidatePath("/categories");
+  revalidatePath(`/sops/${updated.id}`);
+
+  return { status: updated.status as SopStatus };
 }

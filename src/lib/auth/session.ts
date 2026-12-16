@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -7,10 +8,10 @@ export interface AuthenticatedProfile extends Profile {
   signedAvatarUrl: string | null;
 }
 
-export async function requireAuthenticatedProfile(): Promise<{
+export const requireAuthenticatedProfile = cache(async (): Promise<{
   userId: string;
   profile: AuthenticatedProfile;
-}> {
+}> => {
   if (!isSupabaseConfigured()) {
     redirect("/login");
   }
@@ -65,4 +66,4 @@ export async function requireAuthenticatedProfile(): Promise<{
       signedAvatarUrl,
     },
   };
-}
+});

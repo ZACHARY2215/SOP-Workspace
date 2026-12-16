@@ -228,8 +228,8 @@ export function CategoriesManager({
       )}
 
       {categories.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface px-6 py-14 text-center space-y-2.5">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+        <div className="rounded-[10px] bg-surface px-6 py-14 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-2.5">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
             <FolderKanban
               className="h-5 w-5 text-muted-foreground"
               aria-hidden="true"
@@ -252,7 +252,7 @@ export function CategoriesManager({
             return (
               <li
                 key={cat.id}
-                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-elevated px-5 py-3.5"
+                className="flex items-center justify-between gap-4 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)]"
               >
                 {isEditing ? (
                   <div className="flex flex-1 items-center gap-2">
@@ -316,7 +316,7 @@ export function CategoriesManager({
                       <span className="truncate text-sm font-medium text-foreground">
                         {cat.name}
                       </span>
-                      <span className="shrink-0 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs tabular-nums text-muted-foreground">
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
                         {cat.sop_count} {cat.sop_count === 1 ? "SOP" : "SOPs"}
                       </span>
                     </div>
@@ -328,7 +328,7 @@ export function CategoriesManager({
                             type="button"
                             onClick={() => startEditing(cat)}
                             aria-label={`Rename ${cat.name}`}
-                            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                            className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                           >
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -338,7 +338,7 @@ export function CategoriesManager({
                             type="button"
                             onClick={() => requestDelete(cat)}
                             aria-label={`Delete ${cat.name}`}
-                            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                            className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -355,12 +355,13 @@ export function CategoriesManager({
 
       <ConfirmDialog
         open={Boolean(categoryToDelete)}
-        title="Delete category"
+        title="Delete category immediately"
         description={
           categoryToDelete
-            ? `Are you sure you want to delete "${categoryToDelete.name}"? This cannot be undone.`
+            ? `Permanently delete the "${categoryToDelete.name}" category?`
             : ""
         }
+        urgencyNote="Immediate and irreversible — this category label will be removed."
         confirmLabel="Delete category"
         isLoading={isDeleting}
         onConfirm={confirmDelete}

@@ -6,34 +6,40 @@ import { canManageCategories } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
+interface RawCategoryRow {
+  id: string;
+  name: string;
+  created_at: string;
+  sops: { count: number }[] | { count: number } | null;
+}
+
+function resolveSopCount(
+  relation: { count: number }[] | { count: number } | null
+): number {
+  if (!relation) return 0;
+  if (Array.isArray(relation)) {
+    return relation[0]?.count ?? 0;
+  }
+  return relation.count ?? 0;
+}
+
 export default async function CategoriesPage() {
   const { profile } = await requireAuthenticatedProfile();
   const supabase = await createClient();
 
-  const [{ data: categoriesData }, { data: sopsData }] = await Promise.all([
-    supabase
-      .from("categories")
-      .select("id, name, created_at")
-      .order("name", { ascending: true }),
-    supabase.from("sops").select("id, category_id"),
-  ]);
+  const { data: categoriesData } = await supabase
+    .from("categories")
+    .select("id, name, created_at, sops(count)")
+    .order("name", { ascending: true });
 
-  const countByCategory = new Map<string, number>();
-  for (const sop of sopsData ?? []) {
-    countByCategory.set(
-      sop.category_id,
-      (countByCategory.get(sop.category_id) ?? 0) + 1
-    );
-  }
-
-  const initialCategories: CategoryWithCount[] = (categoriesData ?? []).map(
-    (cat) => ({
-      id: cat.id,
-      name: cat.name,
-      created_at: cat.created_at,
-      sop_count: countByCategory.get(cat.id) ?? 0,
-    })
-  );
+  const initialCategories: CategoryWithCount[] = (
+    (categoriesData ?? []) as RawCategoryRow[]
+  ).map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    created_at: cat.created_at,
+    sop_count: resolveSopCount(cat.sops),
+  }));
 
   return (
     <CategoriesManager
