@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { canDeleteSop } from "@/lib/auth/permissions";
+import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
 import { createClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types/database";
 
@@ -58,18 +62,26 @@ export async function deleteSopAction(
     .map((step) => step.image_path)
     .filter((path): path is string => Boolean(path));
 
-  if (imagePaths.length > 0) {
-    await supabase.storage.from("sop-images").remove(imagePaths);
-  }
+  await Promise.all([
+    imagePaths.length > 0
+      ? supabase.storage.from("sop-images").remove(imagePaths)
+      : Promise.resolve(),
+    recordAuditEvent({
+      actorId: user.id,
+      action: "sop.deleted",
+      entityType: "sop",
+      entityId: sopId,
+      summary: `Deleted SOP "${sop.title}"`,
+    }),
+  ]);
 
-  await recordAuditEvent({
-    actorId: user.id,
-    action: "sop.deleted",
-    entityType: "sop",
-    entityId: sopId,
-    summary: `Deleted SOP "${sop.title}"`,
-  });
-
+  invalidateWorkspaceTags([
+    CACHE_TAGS.sops,
+    CACHE_TAGS.categories,
+    CACHE_TAGS.flags,
+    CACHE_TAGS.acks,
+    CACHE_TAGS.sop(sopId),
+  ]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   return {};

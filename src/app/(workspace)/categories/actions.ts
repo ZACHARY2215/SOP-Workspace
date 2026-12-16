@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { canManageCategories } from "@/lib/auth/permissions";
+import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Category, UserRole } from "@/lib/types/database";
 import { categoryNameSchema } from "@/lib/validations/category";
@@ -75,6 +79,7 @@ export async function createCategoryAction(
     summary: `Created category "${parsed.data}"`,
   });
 
+  invalidateWorkspaceTags([CACHE_TAGS.categories]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   return { category: data as Category };
@@ -118,6 +123,7 @@ export async function renameCategoryAction(
     summary: `Renamed category to "${parsed.data}"`,
   });
 
+  invalidateWorkspaceTags([CACHE_TAGS.categories]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   return { category: data as Category };
@@ -156,6 +162,7 @@ export async function deleteCategoryAction(
     summary: `Deleted category "${deleted?.name ?? categoryId}"`,
   });
 
+  invalidateWorkspaceTags([CACHE_TAGS.categories]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   return {};

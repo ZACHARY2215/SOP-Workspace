@@ -6,50 +6,108 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
+  Flag,
+  History,
   Link2,
   Loader2,
   Maximize2,
   Pencil,
+  Pin,
   Printer,
   RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
-import { duplicateSopAction } from "@/app/(workspace)/sops/actions";
+import {
+  acknowledgeSopAction,
+  duplicateSopAction,
+  resolveSopFlagAction,
+  toggleSopPinAction,
+  verifySopAction,
+} from "@/app/(workspace)/sops/actions";
+import { FlagStepDialog } from "@/components/sops/flag-step-dialog";
 import { ImageLightbox } from "@/components/sops/image-lightbox";
 import { RichTextContent } from "@/components/sops/rich-text-content";
+import { VersionHistoryDialog } from "@/components/sops/version-history-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tooltip } from "@/components/ui/tooltip";
-import { formatRelativeDate } from "@/lib/auth/permissions";
-import type { LoadedSop } from "@/lib/sops/queries";
+import { formatRelativeDate, ROLE_META } from "@/lib/auth/permissions";
+import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
 import { estimateSopReadMinutes } from "@/lib/sops/rich-text";
 import { cn } from "@/lib/utils";
 
+const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+
 interface SopReaderProps {
   sop: LoadedSop;
+  extras: SopWorkspaceExtras;
   canEdit: boolean;
   canDelete: boolean;
 }
 
-export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
+function getFreshness(verifiedAt: string | null): "fresh" | "stale" | "none" {
+  if (!verifiedAt) return "none";
+  const ts = new Date(verifiedAt).getTime();
+  if (Number.isNaN(ts)) return "none";
+  return Date.now() - ts <= NINETY_DAYS_MS ? "fresh" : "stale";
+}
+
+export function SopReader({
+  sop,
+  extras,
+  canEdit,
+  canDelete,
+}: SopReaderProps) {
   const router = useRouter();
   const storageKey = `sop_progress_${sop.id}`;
 
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
   const [activeStepNumber, setActiveStepNumber] = useState<number>(1);
+  const [isPinned, setIsPinned] = useState(sop.is_pinned);
+  const [verifiedAt, setVerifiedAt] = useState(sop.verified_at);
+  const [myAck, setMyAck] = useState(extras.myAcknowledgment);
+  const [openFlags, setOpenFlags] = useState(extras.openFlags);
+  const [complianceExpanded, setComplianceExpanded] = useState(false);
+
+  const [flagTarget, setFlagTarget] = useState<{
+    stepId: string;
+    stepTitle: string;
+    stepNumber: number;
+  } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [lightboxData, setLightboxData] = useState<{
     url: string;
     caption: string;
   } | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isDuplicating, startDuplicateTransition] = useTransition();
+  const [isPinning, startPinTransition] = useTransition();
+  const [isVerifying, startVerifyTransition] = useTransition();
+  const [isAcknowledging, startAckTransition] = useTransition();
+  const [resolvingFlagId, setResolvingFlagId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIsPinned(sop.is_pinned);
+    setVerifiedAt(sop.verified_at);
+  }, [sop.is_pinned, sop.verified_at]);
+
+  useEffect(() => {
+    setMyAck(extras.myAcknowledgment);
+    setOpenFlags(extras.openFlags);
+  }, [extras.myAcknowledgment, extras.openFlags]);
 
   const estimatedMinutes = useMemo(
     () => estimateSopReadMinutes(sop.steps),
@@ -146,6 +204,67 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
     }
   };
 
+  const handleTogglePin = () => {
+    const nextPinned = !isPinned;
+    setIsPinned(nextPinned);
+    startPinTransition(async () => {
+      const result = await toggleSopPinAction(sop.id, nextPinned);
+      if (result.error) {
+        setIsPinned(!nextPinned);
+        toast.error(result.error);
+        return;
+      }
+      toast.success(nextPinned ? "Pinned to Dashboard" : "Unpinned SOP");
+      router.refresh();
+    });
+  };
+
+  const handleVerify = () => {
+    startVerifyTransition(async () => {
+      const result = await verifySopAction(sop.id);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      if (result.verifiedAt) {
+        setVerifiedAt(result.verifiedAt);
+      }
+      toast.success("Marked SOP as verified and up to date");
+      router.refresh();
+    });
+  };
+
+  const handleAcknowledge = () => {
+    startAckTransition(async () => {
+      const result = await acknowledgeSopAction(sop.id, sop.current_version);
+      if (result.error || !result.acknowledgedAt) {
+        toast.error(result.error ?? "Unable to record acknowledgment.");
+        return;
+      }
+      setMyAck({
+        acknowledged_version: sop.current_version,
+        acknowledged_at: result.acknowledgedAt,
+      });
+      toast.success(`Acknowledged v${sop.current_version}`);
+      router.refresh();
+    });
+  };
+
+  const handleResolveFlag = async (flagId: string) => {
+    setResolvingFlagId(flagId);
+    const result = await resolveSopFlagAction(flagId, sop.id);
+    setResolvingFlagId(null);
+
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+
+    setOpenFlags((prev) => prev.filter((f) => f.id !== flagId));
+    toast.success("Flag resolved");
+    router.refresh();
+  };
+
   const handleDuplicate = () => {
     startDuplicateTransition(async () => {
       const result = await duplicateSopAction(sop.id);
@@ -180,9 +299,22 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
   const allComplete = totalSteps > 0 && completedCount === totalSteps;
   const progressRatio = totalSteps > 0 ? completedCount / totalSteps : 0;
 
+  const freshness = getFreshness(verifiedAt);
+  const ackIsCurrent = myAck?.acknowledged_version === sop.current_version;
+  const ackIsStale =
+    Boolean(myAck) && myAck!.acknowledged_version < sop.current_version;
+
+  const compliantCount = extras.complianceRoster.filter(
+    (m) => m.is_current
+  ).length;
+  const complianceRatio =
+    extras.complianceRoster.length > 0
+      ? compliantCount / extras.complianceRoster.length
+      : 0;
+
   return (
     <div className="flex min-h-full flex-col">
-      {/* Sticky Top Action Bar (compositor-safe solid background) */}
+      {/* Sticky Top Action Bar */}
       <div className="no-print sticky top-14 z-20 border-b border-border bg-background px-5 py-3.5 sm:px-8 md:top-0">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <Link
@@ -209,6 +341,64 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
 
             {canEdit && (
               <>
+                <Tooltip
+                  content={isPinned ? "Unpin from Dashboard" : "Pin to Dashboard"}
+                  side="bottom"
+                >
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isPinning}
+                    onClick={handleTogglePin}
+                    className={cn(
+                      "h-9 px-3 text-sm",
+                      isPinned && "text-accent-indigo"
+                    )}
+                  >
+                    <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden md:inline">
+                      {isPinned ? "Pinned" : "Pin"}
+                    </span>
+                  </Button>
+                </Tooltip>
+
+                <Tooltip content="Confirm accuracy today" side="bottom">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isVerifying}
+                    onClick={handleVerify}
+                    className="h-9 px-3 text-sm"
+                  >
+                    {isVerifying ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span className="hidden md:inline">Verify</span>
+                  </Button>
+                </Tooltip>
+
+                <Tooltip content="View and restore past versions" side="bottom">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setHistoryOpen(true)}
+                    className="h-9 px-3 text-sm"
+                  >
+                    <History className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline font-mono">
+                      v{sop.current_version}
+                    </span>
+                  </Button>
+                </Tooltip>
+
                 <Tooltip content="Clone as a new draft" side="bottom">
                   <Button
                     type="button"
@@ -229,7 +419,7 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">Duplicate</span>
+                        <span className="hidden lg:inline">Duplicate</span>
                       </>
                     )}
                   </Button>
@@ -268,6 +458,27 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="indigo">{sop.category_name}</Badge>
               {sop.status === "draft" && <Badge variant="draft">Draft</Badge>}
+              {isPinned && (
+                <Badge variant="default">
+                  <Pin
+                    className="mr-1 h-3 w-3 text-accent-indigo"
+                    aria-hidden="true"
+                  />
+                  Pinned
+                </Badge>
+              )}
+              {freshness === "fresh" && verifiedAt && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--emerald-badge-bg)] px-2 py-0.5 text-xs font-medium text-[var(--emerald-badge-text)]">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Verified {formatRelativeDate(verifiedAt)}</span>
+                </span>
+              )}
+              {freshness === "stale" && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--draft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--draft-text)]">
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Review overdue (&gt;90d)</span>
+                </span>
+              )}
             </div>
 
             <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -275,6 +486,10 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
             </h1>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span className="font-mono font-medium text-foreground">
+                v{sop.current_version}
+              </span>
+              <span aria-hidden="true">·</span>
               <span>By {sop.author_name}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
@@ -288,6 +503,29 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
               <span aria-hidden="true">·</span>
               <span>Updated {formatRelativeDate(sop.updated_at)}</span>
             </div>
+
+            {/* Open Flag Alert Banner for Managers/CEO */}
+            {canEdit && openFlags.length > 0 && (
+              <div
+                role="status"
+                className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--draft-bg)] px-4 py-3 text-xs text-[var(--draft-text)]"
+              >
+                <div className="flex items-center gap-2 font-medium">
+                  <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {openFlags.length} open{" "}
+                    {openFlags.length === 1 ? "flag" : "flags"} reported by
+                    teammates — review highlighted steps below.
+                  </span>
+                </div>
+                <Link
+                  href={`/sops/${sop.id}/edit`}
+                  className="whitespace-nowrap font-semibold underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                >
+                  Edit SOP
+                </Link>
+              </div>
+            )}
 
             {/* Compositor-only transform progress bar */}
             {totalSteps > 0 && (
@@ -335,6 +573,7 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
               const stepNum = index + 1;
               const isChecked = completedIds.includes(step.id);
               const imageLoaded = Boolean(loadedImages[step.id]);
+              const stepFlags = openFlags.filter((f) => f.step_id === step.id);
 
               return (
                 <li
@@ -385,17 +624,81 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
                       </h2>
                     </div>
 
-                    <Tooltip content={`Copy link to Step ${stepNum}`} side="top">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyStepLink(stepNum)}
-                        aria-label={`Copy link to Step ${stepNum}`}
-                        className="no-print shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    <div className="no-print flex shrink-0 items-center gap-0.5">
+                      <Tooltip content="Flag outdated step" side="top">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFlagTarget({
+                              stepId: step.id,
+                              stepTitle: step.title,
+                              stepNumber: stepNum,
+                            })
+                          }
+                          aria-label={`Flag Step ${stepNum} as outdated`}
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-[var(--draft-bg)] hover:text-[var(--draft-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        >
+                          <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+
+                      <Tooltip
+                        content={`Copy link to Step ${stepNum}`}
+                        side="top"
                       >
-                        <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </Tooltip>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyStepLink(stepNum)}
+                          aria-label={`Copy link to Step ${stepNum}`}
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        >
+                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                    </div>
                   </div>
+
+                  {/* Inline Open Flags on this Step */}
+                  {stepFlags.length > 0 && (
+                    <div className="no-print space-y-2">
+                      {stepFlags.map((flag) => (
+                        <div
+                          key={flag.id}
+                          className="flex flex-col justify-between gap-2 rounded-lg bg-[var(--draft-bg)] px-3.5 py-2.5 text-xs sm:flex-row sm:items-center"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-medium text-[var(--draft-text)]">
+                              Flagged by {flag.reporter_name} ·{" "}
+                              {formatRelativeDate(flag.created_at)}
+                            </p>
+                            <p className="text-foreground">{flag.note}</p>
+                          </div>
+                          {canEdit && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={resolvingFlagId === flag.id}
+                              onClick={() => handleResolveFlag(flag.id)}
+                            >
+                              {resolvingFlagId === flag.id ? (
+                                <Loader2
+                                  className="h-3.5 w-3.5 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Check
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>Mark resolved</span>
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {step.signed_image_url && (
                     <button
@@ -446,6 +749,154 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
               );
             })}
           </ol>
+
+          {/* Read Receipt & Team Compliance Section */}
+          <section
+            aria-label="Read receipt and team compliance"
+            className="no-print space-y-4 pt-2"
+          >
+            {/* Worker / Reader Acknowledgment */}
+            <div className="flex flex-col justify-between gap-4 rounded-[10px] bg-surface p-5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] sm:flex-row sm:items-center">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {ackIsCurrent
+                    ? `Acknowledged v${sop.current_version}`
+                    : ackIsStale
+                      ? `Updated to v${sop.current_version} since you read v${myAck!.acknowledged_version}`
+                      : `Confirm you read this SOP (v${sop.current_version})`}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {ackIsCurrent && myAck
+                    ? `Recorded ${formatRelativeDate(myAck.acknowledged_at)}. You are up to date.`
+                    : ackIsStale
+                      ? "Changes were published since your last sign-off. Review and re-acknowledge below."
+                      : "Sign off once you have reviewed all steps so team compliance stays current."}
+                </p>
+              </div>
+
+              {ackIsCurrent ? (
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--emerald-badge-bg)] px-3 py-2 text-xs font-medium text-[var(--emerald-badge-text)]">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Current</span>
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={isAcknowledging}
+                  onClick={handleAcknowledge}
+                >
+                  {isAcknowledging ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Recording...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {ackIsStale
+                          ? `Re-acknowledge v${sop.current_version}`
+                          : "Mark as Read & Understood"}
+                      </span>
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+
+            {/* Manager/CEO Team Compliance Panel */}
+            {canEdit && extras.complianceRoster.length > 0 && (
+              <div className="rounded-[10px] bg-surface p-5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] space-y-4">
+                <button
+                  type="button"
+                  aria-expanded={complianceExpanded}
+                  onClick={() => setComplianceExpanded((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Users
+                      className="h-4 w-4 text-accent-indigo"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-semibold text-foreground">
+                      Team Compliance
+                    </span>
+                    <span className="whitespace-nowrap rounded-md bg-surface-elevated px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                      {compliantCount} / {extras.complianceRoster.length} current
+                    </span>
+                  </div>
+
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-muted-foreground transition-transform duration-150",
+                      complianceExpanded && "rotate-180"
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <div
+                  role="progressbar"
+                  aria-label="Team acknowledgment rate"
+                  aria-valuemin={0}
+                  aria-valuemax={extras.complianceRoster.length}
+                  aria-valuenow={compliantCount}
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
+                >
+                  <div
+                    className="h-full w-full origin-left bg-[#10B981] transition-transform duration-200 ease-out"
+                    style={{ transform: `scaleX(${complianceRatio})` }}
+                  />
+                </div>
+
+                {complianceExpanded && (
+                  <ul className="divide-y divide-border/70 pt-1">
+                    {extras.complianceRoster.map((member) => {
+                      const roleMeta = ROLE_META[member.role];
+                      return (
+                        <li
+                          key={member.user_id}
+                          className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-medium text-foreground">
+                              {member.name}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.5 text-[11px] font-medium",
+                                roleMeta.badgeClass
+                              )}
+                            >
+                              {roleMeta.label}
+                            </span>
+                          </div>
+
+                          {member.is_current && member.acknowledged_at ? (
+                            <span className="shrink-0 whitespace-nowrap font-medium text-[var(--emerald-badge-text)]">
+                              v{member.acknowledged_version} ·{" "}
+                              {formatRelativeDate(member.acknowledged_at)}
+                            </span>
+                          ) : member.acknowledged_version ? (
+                            <span className="shrink-0 whitespace-nowrap font-medium text-[var(--draft-text)]">
+                              Outdated (v{member.acknowledged_version})
+                            </span>
+                          ) : (
+                            <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+                              Unread
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
         </article>
 
         {/* Desktop Step Jump Rail */}
@@ -501,6 +952,29 @@ export function SopReader({ sop, canEdit, canDelete }: SopReaderProps) {
           </aside>
         )}
       </div>
+
+      {flagTarget && (
+        <FlagStepDialog
+          open={Boolean(flagTarget)}
+          sopId={sop.id}
+          stepId={flagTarget.stepId}
+          stepTitle={flagTarget.stepTitle}
+          stepNumber={flagTarget.stepNumber}
+          onClose={() => setFlagTarget(null)}
+          onSubmitted={() => router.refresh()}
+        />
+      )}
+
+      {canEdit && (
+        <VersionHistoryDialog
+          open={historyOpen}
+          sopId={sop.id}
+          currentVersion={sop.current_version}
+          versions={extras.versions}
+          onClose={() => setHistoryOpen(false)}
+          onRestored={() => router.refresh()}
+        />
+      )}
 
       <ImageLightbox
         imageUrl={lightboxData?.url ?? null}

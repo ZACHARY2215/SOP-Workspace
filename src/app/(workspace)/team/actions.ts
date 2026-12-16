@@ -6,6 +6,10 @@ import type { TeamMember } from "@/components/team/team-manager";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { canManageTeam } from "@/lib/auth/permissions";
 import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
+import {
   createAdminClient,
   isServiceRoleConfigured,
 } from "@/lib/supabase/admin";
@@ -128,6 +132,7 @@ export async function inviteTeamMemberAction(
     metadata: { email, role: parsed.data.role },
   });
 
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
   revalidatePath("/team");
   return {
     member: {
@@ -209,6 +214,7 @@ export async function updateTeamMemberRoleAction(
     },
   });
 
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
   revalidatePath("/team");
   revalidatePath("/", "layout");
   return {};

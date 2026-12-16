@@ -61,6 +61,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
   const [availableCategories, setAvailableCategories] = useState(categories);
   const [title, setTitle] = useState(initialSop?.title ?? "");
   const [categoryId, setCategoryId] = useState(initialSop?.category_id ?? "");
+  const [changeNote, setChangeNote] = useState("");
   const [steps, setSteps] = useState<EditableStep[]>(() =>
     initialSop?.steps.length
       ? initialSop.steps.map((step) => ({
@@ -290,6 +291,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         title,
         categoryId,
         status: targetStatus,
+        changeNote,
         steps: steps.map((step) => ({
           id: step.id,
           title: step.title,
@@ -344,45 +346,52 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       const supabase = createClient();
       const newlyUploadedPaths: string[] = [];
 
+      if (pendingImagesTotal > 0) {
+        setSaveStage(`Uploading ${pendingImagesTotal} image${pendingImagesTotal === 1 ? "" : "s"}...`);
+      }
+
       try {
-        const resolvedSteps = [];
-        for (const step of steps) {
-          let finalImagePath = step.imagePath;
+        // Upload all pending step images in parallel
+        const resolvedSteps = await Promise.all(
+          steps.map(async (step) => {
+            let finalImagePath = step.imagePath;
 
-          if (step.pendingFile) {
-            uploadedCount += 1;
-            setSaveStage(
-              `Uploading image ${uploadedCount} of ${pendingImagesTotal}...`
-            );
-            const ext = getExtensionForMimeType(step.pendingFile.type);
-            const objectPath = `${targetSopId}/${step.id}.${ext}`;
+            if (step.pendingFile) {
+              const ext = getExtensionForMimeType(step.pendingFile.type);
+              const objectPath = `${targetSopId}/${step.id}.${ext}`;
 
-            const { error: uploadError } = await supabase.storage
-              .from("sop-images")
-              .upload(objectPath, step.pendingFile, {
-                upsert: true,
-                contentType: step.pendingFile.type,
-              });
+              const { error: uploadError } = await supabase.storage
+                .from("sop-images")
+                .upload(objectPath, step.pendingFile, {
+                  upsert: true,
+                  contentType: step.pendingFile.type,
+                });
 
-            if (uploadError) {
-              throw new Error(
-                `Image upload failed for "${step.title.trim() || "step"}": ${uploadError.message}`
+              if (uploadError) {
+                throw new Error(
+                  `Image upload failed for "${step.title.trim() || "step"}": ${uploadError.message}`
+                );
+              }
+
+              uploadedCount += 1;
+              setSaveStage(
+                `Uploaded ${uploadedCount} of ${pendingImagesTotal}...`
               );
+
+              if (objectPath !== step.imagePath) {
+                newlyUploadedPaths.push(objectPath);
+              }
+              finalImagePath = objectPath;
             }
 
-            if (objectPath !== step.imagePath) {
-              newlyUploadedPaths.push(objectPath);
-            }
-            finalImagePath = objectPath;
-          }
-
-          resolvedSteps.push({
-            id: step.id,
-            title: step.title.trim(),
-            description: step.description.trim(),
-            imagePath: finalImagePath,
-          });
-        }
+            return {
+              id: step.id,
+              title: step.title.trim(),
+              description: step.description.trim(),
+              imagePath: finalImagePath,
+            };
+          })
+        );
 
         setSaveStage("Saving SOP...");
 
@@ -402,6 +411,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
           title: title.trim(),
           categoryId,
           status: targetStatus,
+          changeNote: changeNote.trim(),
           steps: resolvedSteps,
           removedImagePaths,
         });
@@ -443,6 +453,7 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
     },
     [
       categoryId,
+      changeNote,
       initialImagePaths,
       initialSop?.id,
       isEdit,
@@ -656,6 +667,30 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
 
       {/* Centered Step Builder */}
       <div className="mx-auto w-full max-w-3xl px-4 py-8 pb-24 sm:px-6 space-y-6">
+        {isEdit && (
+          <div className="rounded-[10px] bg-surface p-4 shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70">
+            <label
+              htmlFor="sop-change-note"
+              className="mb-1.5 block text-xs font-medium text-muted-foreground"
+            >
+              Version note (saved to v{(initialSop?.current_version ?? 1) + 1}{" "}
+              history)
+            </label>
+            <Input
+              id="sop-change-note"
+              type="text"
+              value={changeNote}
+              maxLength={240}
+              disabled={isSaving}
+              onChange={(event) => {
+                setIsDirty(true);
+                setChangeNote(event.target.value);
+              }}
+              placeholder="Optional summary of what changed (e.g., Updated billing portal URL)"
+            />
+          </div>
+        )}
+
         {steps.map((step, index) => (
           <StepBuilderCard
             key={step.id}

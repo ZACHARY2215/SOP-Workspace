@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { recordAuditEvent } from "@/lib/audit/log";
+import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -41,18 +45,20 @@ export async function updateProfileAction(
     return { error: updateError.message };
   }
 
-  await supabase.auth.updateUser({
-    data: { full_name: parsed.data.fullName },
-  });
+  await Promise.all([
+    supabase.auth.updateUser({
+      data: { full_name: parsed.data.fullName },
+    }),
+    recordAuditEvent({
+      actorId: user.id,
+      action: "account.profile_updated",
+      entityType: "account",
+      entityId: user.id,
+      summary: `Updated profile name to "${parsed.data.fullName}"`,
+    }),
+  ]);
 
-  await recordAuditEvent({
-    actorId: user.id,
-    action: "account.profile_updated",
-    entityType: "account",
-    entityId: user.id,
-    summary: `Updated profile name to "${parsed.data.fullName}"`,
-  });
-
+  invalidateWorkspaceTags([CACHE_TAGS.sops, CACHE_TAGS.teamCount]);
   revalidatePath("/", "layout");
   revalidatePath("/account");
   revalidatePath("/team");

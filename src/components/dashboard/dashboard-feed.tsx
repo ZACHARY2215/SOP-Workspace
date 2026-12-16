@@ -7,10 +7,14 @@ import {
   Clock,
   Copy,
   FileText,
+  Flag,
   Loader2,
   Pencil,
+  Pin,
   Plus,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -18,6 +22,7 @@ import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
 import {
   duplicateSopAction,
+  toggleSopPinAction,
   toggleSopStatusAction,
 } from "@/app/(workspace)/sops/actions";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
@@ -35,6 +40,7 @@ import type { SopStatus, UserRole } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const NEW_SOP_COACHMARK_KEY = "sop_coachmark_new_sop_dismissed";
+const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 export interface DashboardCategory {
   id: string;
@@ -48,6 +54,11 @@ export interface DashboardSop {
   status: SopStatus;
   created_by: string | null;
   author_name: string;
+  is_pinned: boolean;
+  verified_at: string | null;
+  current_version: number;
+  open_flag_count: number;
+  ack_count: number;
   updated_at: string;
   step_count: number;
   searchable_step_text: string;
@@ -56,13 +67,22 @@ export interface DashboardSop {
 interface DashboardFeedProps {
   categories: DashboardCategory[];
   initialSops: DashboardSop[];
+  totalTeamCount: number;
   currentUserId: string;
   userRole: UserRole;
+}
+
+function getFreshnessState(verifiedAt: string | null): "fresh" | "stale" | "none" {
+  if (!verifiedAt) return "none";
+  const ts = new Date(verifiedAt).getTime();
+  if (Number.isNaN(ts)) return "none";
+  return Date.now() - ts <= NINETY_DAYS_MS ? "fresh" : "stale";
 }
 
 export function DashboardFeed({
   categories,
   initialSops,
+  totalTeamCount,
   currentUserId,
   userRole,
 }: DashboardFeedProps) {
@@ -78,6 +98,7 @@ export function DashboardFeed({
   const [sopToDelete, setSopToDelete] = useState<DashboardSop | null>(null);
   const [duplicatingSopId, setDuplicatingSopId] = useState<string | null>(null);
   const [togglingSopId, setTogglingSopId] = useState<string | null>(null);
+  const [pinningSopId, setPinningSopId] = useState<string | null>(null);
   const [showNewSopCoachmark, setShowNewSopCoachmark] = useState(false);
   const [isDeleting, startDeleteTransition] = useTransition();
 
@@ -131,13 +152,28 @@ export function DashboardFeed({
     });
   }, [sops, searchQuery, selectedCategoryId, statusFilter]);
 
+  // Show Pinned SOPs once at top when viewing All categories; otherwise show inside selected category
+  const pinnedSops = useMemo(() => {
+    if (selectedCategoryId !== "all") return [];
+    return filteredSops.filter((sop) => sop.is_pinned);
+  }, [filteredSops, selectedCategoryId]);
+
+  const pinnedIdSet = useMemo(
+    () => new Set(pinnedSops.map((s) => s.id)),
+    [pinnedSops]
+  );
+
   const groupedSections = useMemo(() => {
     const hasQueryOrStatus =
       searchQuery.trim().length > 0 || statusFilter !== "all";
     return categories
       .map((category) => ({
         category,
-        items: filteredSops.filter((sop) => sop.category_id === category.id),
+        items: filteredSops.filter(
+          (sop) =>
+            sop.category_id === category.id &&
+            (selectedCategoryId !== "all" || !pinnedIdSet.has(sop.id))
+        ),
       }))
       .filter((section) => {
         if (selectedCategoryId !== "all") {
@@ -146,16 +182,26 @@ export function DashboardFeed({
         if (hasQueryOrStatus) {
           return section.items.length > 0;
         }
-        return true;
+        return section.items.length > 0 || pinnedSops.length === 0;
       });
-  }, [categories, filteredSops, searchQuery, selectedCategoryId, statusFilter]);
+  }, [
+    categories,
+    filteredSops,
+    pinnedIdSet,
+    pinnedSops.length,
+    searchQuery,
+    selectedCategoryId,
+    statusFilter,
+  ]);
 
   const flatVisibleSops = useMemo(
-    () => groupedSections.flatMap((section) => section.items),
-    [groupedSections]
+    () => [
+      ...pinnedSops,
+      ...groupedSections.flatMap((section) => section.items),
+    ],
+    [groupedSections, pinnedSops]
   );
 
-  // Keep focusedSopId valid when filters change
   useEffect(() => {
     if (
       focusedSopId &&
@@ -253,6 +299,11 @@ export function DashboardFeed({
     [sops]
   );
 
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories]
+  );
+
   const handleToggleStatus = async (sop: DashboardSop) => {
     if (!canCreateOrEdit || togglingSopId === sop.id) return;
     const nextStatus: SopStatus =
@@ -269,7 +320,6 @@ export function DashboardFeed({
     setTogglingSopId(null);
 
     if (result.error) {
-      // Roll back optimistic status on failure
       setSops((prev) =>
         prev.map((item) =>
           item.id === sop.id ? { ...item, status: sop.status } : item
@@ -283,6 +333,36 @@ export function DashboardFeed({
       nextStatus === "published"
         ? `Published "${sop.title}"`
         : `Moved "${sop.title}" to drafts`
+    );
+    router.refresh();
+  };
+
+  const handleTogglePin = async (sop: DashboardSop) => {
+    if (!canCreateOrEdit || pinningSopId === sop.id) return;
+    const nextPinned = !sop.is_pinned;
+
+    setPinningSopId(sop.id);
+    setSops((prev) =>
+      prev.map((item) =>
+        item.id === sop.id ? { ...item, is_pinned: nextPinned } : item
+      )
+    );
+
+    const result = await toggleSopPinAction(sop.id, nextPinned);
+    setPinningSopId(null);
+
+    if (result.error) {
+      setSops((prev) =>
+        prev.map((item) =>
+          item.id === sop.id ? { ...item, is_pinned: sop.is_pinned } : item
+        )
+      );
+      toast.error(result.error);
+      return;
+    }
+
+    toast.success(
+      nextPinned ? `Pinned "${sop.title}"` : `Unpinned "${sop.title}"`
     );
     router.refresh();
   };
@@ -319,6 +399,211 @@ export function DashboardFeed({
       toast.success(`Deleted "${target.title}"`);
       router.refresh();
     });
+  };
+
+  const renderSopRow = (sop: DashboardSop, showCategoryBadge: boolean) => {
+    const showDelete = canDeleteSop(userRole, sop.created_by, currentUserId);
+    const isDuplicatingThis = duplicatingSopId === sop.id;
+    const isTogglingThis = togglingSopId === sop.id;
+    const isPinningThis = pinningSopId === sop.id;
+    const isKeyboardFocused = focusedSopId === sop.id;
+    const freshness = getFreshnessState(sop.verified_at);
+
+    return (
+      <li
+        key={sop.id}
+        ref={(el) => {
+          rowRefs.current[sop.id] = el;
+        }}
+        className={cn(
+          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-4 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
+          isKeyboardFocused &&
+            "bg-surface-elevated ring-2 ring-accent-indigo/75 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-accent-indigo"
+        )}
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/sops/${sop.id}`}
+              className="truncate text-[15px] font-medium text-foreground focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            >
+              {sop.title}
+            </Link>
+
+            {showCategoryBadge && (
+              <Badge variant="indigo">
+                {categoryNameById.get(sop.category_id) ?? "Category"}
+              </Badge>
+            )}
+
+            {sop.status === "draft" && <Badge variant="draft">Draft</Badge>}
+
+            {freshness === "fresh" && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--emerald-badge-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--emerald-badge-text)]">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                <span>Verified</span>
+              </span>
+            )}
+
+            {freshness === "stale" && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--draft-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--draft-text)]">
+                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                <span>Review due</span>
+              </span>
+            )}
+
+            {canCreateOrEdit && sop.open_flag_count > 0 && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--destructive-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--destructive-text)]">
+                <Flag className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {sop.open_flag_count}{" "}
+                  {sop.open_flag_count === 1 ? "flag" : "flags"}
+                </span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+            <span className="font-mono text-[11px] font-medium">
+              v{sop.current_version}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>By {sop.author_name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              Updated {formatRelativeDate(sop.updated_at)}
+            </span>
+            {canCreateOrEdit && totalTeamCount > 0 && sop.status === "published" && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {sop.ack_count}/{totalTeamCount} read
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
+          {canCreateOrEdit && (
+            <Tooltip
+              content={
+                sop.status === "published"
+                  ? "Click to move to drafts"
+                  : "Click to publish"
+              }
+            >
+              <button
+                type="button"
+                disabled={isTogglingThis}
+                onClick={() => handleToggleStatus(sop)}
+                aria-label={
+                  sop.status === "published"
+                    ? `Move ${sop.title} to drafts`
+                    : `Publish ${sop.title}`
+                }
+                className={cn(
+                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-50",
+                  sop.status === "published"
+                    ? "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)] hover:opacity-85"
+                    : "bg-[var(--draft-bg)] text-[var(--draft-text)] hover:opacity-85"
+                )}
+              >
+                {isTogglingThis ? (
+                  <Loader2
+                    className="h-3 w-3 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "h-1.5 w-1.5 rounded-full",
+                      sop.status === "published"
+                        ? "bg-[var(--emerald-badge-text)]"
+                        : "bg-[var(--draft-text)]"
+                    )}
+                  />
+                )}
+                <span>
+                  {sop.status === "published" ? "Published" : "Draft"}
+                </span>
+              </button>
+            </Tooltip>
+          )}
+
+          <span className="whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+            {sop.step_count} {sop.step_count === 1 ? "step" : "steps"}
+          </span>
+
+          {canCreateOrEdit && (
+            <div className="fade-group flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+              <Tooltip content={sop.is_pinned ? "Unpin SOP" : "Pin to top"}>
+                <button
+                  type="button"
+                  disabled={isPinningThis}
+                  onClick={() => handleTogglePin(sop)}
+                  aria-label={
+                    sop.is_pinned ? `Unpin ${sop.title}` : `Pin ${sop.title}`
+                  }
+                  className={cn(
+                    "rounded-md p-2 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                    sop.is_pinned
+                      ? "text-accent-indigo"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Pin className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+
+              <Tooltip content="Duplicate as draft">
+                <button
+                  type="button"
+                  disabled={isDuplicatingThis}
+                  onClick={() => handleDuplicate(sop)}
+                  aria-label={`Duplicate ${sop.title}`}
+                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  {isDuplicatingThis ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </Tooltip>
+
+              <Tooltip content="Edit SOP">
+                <Link
+                  href={`/sops/${sop.id}/edit`}
+                  aria-label={`Edit ${sop.title}`}
+                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </Tooltip>
+
+              {showDelete && (
+                <Tooltip content="Delete SOP">
+                  <button
+                    type="button"
+                    onClick={() => setSopToDelete(sop)}
+                    aria-label={`Delete ${sop.title}`}
+                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
+        </div>
+      </li>
+    );
   };
 
   return (
@@ -504,7 +789,7 @@ export function DashboardFeed({
             </div>
           )}
         </div>
-      ) : groupedSections.length === 0 ||
+      ) : (pinnedSops.length === 0 && groupedSections.length === 0) ||
         (hasActiveFilters && filteredSops.length === 0) ? (
         <div className="rounded-[10px] bg-surface px-6 py-16 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-3">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
@@ -548,9 +833,29 @@ export function DashboardFeed({
         </div>
       ) : (
         <div className="space-y-9">
+          {/* Pinned SOPs Section */}
+          {pinnedSops.length > 0 && (
+            <section aria-label="Pinned SOPs" className="space-y-3">
+              <div className="flex items-baseline justify-between gap-4 px-1">
+                <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-accent-indigo">
+                  <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Pinned &amp; Critical</span>
+                </h2>
+                <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+                  {pinnedSops.length}{" "}
+                  {pinnedSops.length === 1 ? "SOP" : "SOPs"}
+                </span>
+              </div>
+
+              <ul className="space-y-2">
+                {pinnedSops.map((sop) => renderSopRow(sop, true))}
+              </ul>
+            </section>
+          )}
+
+          {/* Category Sections */}
           {groupedSections.map(({ category, items }) => (
             <section key={category.id} className="space-y-3">
-              {/* Quiet typographic Category Header — fewer alignment lines */}
               <div className="flex items-baseline justify-between gap-4 px-1">
                 <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                   {category.name}
@@ -566,165 +871,7 @@ export function DashboardFeed({
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {items.map((sop) => {
-                    const showDelete = canDeleteSop(
-                      userRole,
-                      sop.created_by,
-                      currentUserId
-                    );
-                    const isDuplicatingThis = duplicatingSopId === sop.id;
-                    const isTogglingThis = togglingSopId === sop.id;
-                    const isKeyboardFocused = focusedSopId === sop.id;
-
-                    return (
-                      <li
-                        key={sop.id}
-                        ref={(el) => {
-                          rowRefs.current[sop.id] = el;
-                        }}
-                        className={cn(
-                          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-4 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
-                          isKeyboardFocused &&
-                            "bg-surface-elevated ring-2 ring-accent-indigo/75 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-accent-indigo"
-                        )}
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                              href={`/sops/${sop.id}`}
-                              className="truncate text-[15px] font-medium text-foreground focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                            >
-                              {sop.title}
-                            </Link>
-
-                            {sop.status === "draft" && (
-                              <Badge variant="draft">Draft</Badge>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-                            <span>By {sop.author_name}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3 w-3" aria-hidden="true" />
-                              Updated {formatRelativeDate(sop.updated_at)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
-                          {canCreateOrEdit && (
-                            <Tooltip
-                              content={
-                                sop.status === "published"
-                                  ? "Click to move to drafts"
-                                  : "Click to publish"
-                              }
-                            >
-                              <button
-                                type="button"
-                                disabled={isTogglingThis}
-                                onClick={() => handleToggleStatus(sop)}
-                                aria-label={
-                                  sop.status === "published"
-                                    ? `Move ${sop.title} to drafts`
-                                    : `Publish ${sop.title}`
-                                }
-                                className={cn(
-                                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-50",
-                                  sop.status === "published"
-                                    ? "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)] hover:opacity-85"
-                                    : "bg-[var(--draft-bg)] text-[var(--draft-text)] hover:opacity-85"
-                                )}
-                              >
-                                {isTogglingThis ? (
-                                  <Loader2
-                                    className="h-3 w-3 animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "h-1.5 w-1.5 rounded-full",
-                                      sop.status === "published"
-                                        ? "bg-[var(--emerald-badge-text)]"
-                                        : "bg-[var(--draft-text)]"
-                                    )}
-                                  />
-                                )}
-                                <span>
-                                  {sop.status === "published"
-                                    ? "Published"
-                                    : "Draft"}
-                                </span>
-                              </button>
-                            </Tooltip>
-                          )}
-
-                          <span className="whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
-                            {sop.step_count}{" "}
-                            {sop.step_count === 1 ? "step" : "steps"}
-                          </span>
-
-                          {canCreateOrEdit && (
-                            <div className="fade-group flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                              <Tooltip content="Duplicate as draft">
-                                <button
-                                  type="button"
-                                  disabled={isDuplicatingThis}
-                                  onClick={() => handleDuplicate(sop)}
-                                  aria-label={`Duplicate ${sop.title}`}
-                                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                                >
-                                  {isDuplicatingThis ? (
-                                    <Loader2
-                                      className="h-4 w-4 animate-spin"
-                                      aria-hidden="true"
-                                    />
-                                  ) : (
-                                    <Copy
-                                      className="h-4 w-4"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </button>
-                              </Tooltip>
-
-                              <Tooltip content="Edit SOP">
-                                <Link
-                                  href={`/sops/${sop.id}/edit`}
-                                  aria-label={`Edit ${sop.title}`}
-                                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <Pencil
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                  />
-                                </Link>
-                              </Tooltip>
-
-                              {showDelete && (
-                                <Tooltip content="Delete SOP">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSopToDelete(sop)}
-                                    aria-label={`Delete ${sop.title}`}
-                                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                                  >
-                                    <Trash2
-                                      className="h-4 w-4"
-                                      aria-hidden="true"
-                                    />
-                                  </button>
-                                </Tooltip>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
+                  {items.map((sop) => renderSopRow(sop, false))}
                 </ul>
               )}
             </section>

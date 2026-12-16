@@ -3,15 +3,53 @@
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { canCreateOrEditSop } from "@/lib/auth/permissions";
+import {
+  CACHE_TAGS,
+  invalidateWorkspaceTags,
+} from "@/lib/cache/workspace-cache";
 import { normalizeStepHtml, sanitizeStepHtml } from "@/lib/sops/rich-text";
 import { createClient } from "@/lib/supabase/server";
-import type { SopStatus, UserRole } from "@/lib/types/database";
+import type {
+  SopStatus,
+  SopVersionStepSnapshot,
+  UserRole,
+} from "@/lib/types/database";
 import {
+  acknowledgeSopSchema,
+  flagSopStepSchema,
+  resolveSopFlagSchema,
+  restoreSopVersionSchema,
   saveSopSchema,
+  toggleSopPinSchema,
   toggleSopStatusSchema,
   uuidSchema,
+  verifySopSchema,
+  type FlagSopStepPayload,
   type SaveSopPayload,
 } from "@/lib/validations/sop";
+
+async function getAuthorizedSession() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Your session expired. Sign in again." as const };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  return {
+    supabase,
+    userId: user.id,
+    role: (profile?.role ?? "worker") as UserRole,
+  };
+}
 
 export async function saveSopAction(
   rawPayload: SaveSopPayload
@@ -25,28 +63,35 @@ export async function saveSopAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
 
-  if (!user) {
-    return { error: "Your session expired. Sign in again." };
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const role = (profile?.role ?? "worker") as UserRole;
-  if (!canCreateOrEditSop(role)) {
+  if (!canCreateOrEditSop(auth.role)) {
     return { error: "Only Managers and CEOs can create or edit SOPs." };
   }
 
-  const { sopId, isEdit, title, categoryId, status, steps, removedImagePaths } =
+  const { supabase, userId } = auth;
+  const { sopId, isEdit, title, categoryId, status, changeNote, steps } =
     parsed.data;
+
+  const sanitizedSteps = steps.map((step, index) => ({
+    id: step.id,
+    sop_id: sopId,
+    step_order: index,
+    title: step.title,
+    description: sanitizeStepHtml(normalizeStepHtml(step.description)) || null,
+    image_path: step.imagePath ?? null,
+  }));
+
+  const snapshotPayload: SopVersionStepSnapshot[] = sanitizedSteps.map(
+    (step) => ({
+      id: step.id,
+      step_order: step.step_order,
+      title: step.title,
+      description: step.description,
+      image_path: step.image_path,
+    })
+  );
 
   if (!isEdit) {
     const { error: insertSopError } = await supabase.from("sops").insert({
@@ -54,76 +99,78 @@ export async function saveSopAction(
       title,
       category_id: categoryId,
       status,
-      created_by: user.id,
+      created_by: userId,
+      current_version: 1,
     });
 
     if (insertSopError) {
       return { error: insertSopError.message };
     }
 
-    const stepRows = steps.map((step, index) => ({
-      id: step.id,
-      sop_id: sopId,
-      step_order: index,
-      title: step.title,
-      description: sanitizeStepHtml(normalizeStepHtml(step.description)) || null,
-      image_path: step.imagePath ?? null,
-    }));
-
     const { error: insertStepsError } = await supabase
       .from("sop_steps")
-      .insert(stepRows);
+      .insert(sanitizedSteps);
 
     if (insertStepsError) {
       await supabase.from("sops").delete().eq("id", sopId);
       return { error: insertStepsError.message };
     }
 
-    await recordAuditEvent({
-      actorId: user.id,
-      action: "sop.created",
-      entityType: "sop",
-      entityId: sopId,
-      summary: `Created SOP "${title}" (${status})`,
-      metadata: { status, stepCount: steps.length },
-    });
+    await Promise.all([
+      supabase.from("sop_versions").insert({
+        sop_id: sopId,
+        version_number: 1,
+        title,
+        category_id: categoryId,
+        status,
+        steps_snapshot: snapshotPayload,
+        created_by: userId,
+        change_note: changeNote || "Initial version",
+      }),
+      recordAuditEvent({
+        actorId: userId,
+        action: "sop.created",
+        entityType: "sop",
+        entityId: sopId,
+        summary: `Created SOP "${title}" (${status})`,
+        metadata: { status, version: 1, stepCount: steps.length },
+      }),
+    ]);
   } else {
-    const { data: updatedSop, error: updateSopError } = await supabase
+    const [{ data: currentSop }, { data: existingSteps }] = await Promise.all([
+      supabase
+        .from("sops")
+        .select("id, current_version")
+        .eq("id", sopId)
+        .maybeSingle(),
+      supabase.from("sop_steps").select("id").eq("sop_id", sopId),
+    ]);
+
+    if (!currentSop) {
+      return {
+        error: "SOP not found or you do not have permission to edit it.",
+      };
+    }
+
+    const nextVersion = (currentSop.current_version ?? 1) + 1;
+
+    const { error: updateSopError } = await supabase
       .from("sops")
       .update({
         title,
         category_id: categoryId,
         status,
+        current_version: nextVersion,
       })
-      .eq("id", sopId)
-      .select("id")
-      .maybeSingle();
+      .eq("id", sopId);
 
     if (updateSopError) {
       return { error: updateSopError.message };
     }
 
-    if (!updatedSop) {
-      return { error: "SOP not found or you do not have permission to edit it." };
-    }
-
-    const { data: existingSteps } = await supabase
-      .from("sop_steps")
-      .select("id")
-      .eq("sop_id", sopId);
-
-    const stepRows = steps.map((step, index) => ({
-      id: step.id,
-      sop_id: sopId,
-      step_order: index,
-      title: step.title,
-      description: sanitizeStepHtml(normalizeStepHtml(step.description)) || null,
-      image_path: step.imagePath ?? null,
-    }));
-
     const { error: upsertError } = await supabase
       .from("sop_steps")
-      .upsert(stepRows, { onConflict: "id" });
+      .upsert(sanitizedSteps, { onConflict: "id" });
 
     if (upsertError) {
       return { error: upsertError.message };
@@ -134,35 +181,40 @@ export async function saveSopAction(
       .map((row) => row.id)
       .filter((id) => !retainedIds.has(id));
 
-    if (staleIds.length > 0) {
-      const { error: deleteStaleError } = await supabase
-        .from("sop_steps")
-        .delete()
-        .eq("sop_id", sopId)
-        .in("id", staleIds);
-
-      if (deleteStaleError) {
-        return { error: deleteStaleError.message };
-      }
-    }
-
-    await recordAuditEvent({
-      actorId: user.id,
-      action: "sop.updated",
-      entityType: "sop",
-      entityId: sopId,
-      summary: `Updated SOP "${title}" (${status})`,
-      metadata: { status, stepCount: steps.length },
-    });
+    await Promise.all([
+      staleIds.length > 0
+        ? supabase
+            .from("sop_steps")
+            .delete()
+            .eq("sop_id", sopId)
+            .in("id", staleIds)
+        : Promise.resolve({ error: null }),
+      supabase.from("sop_versions").insert({
+        sop_id: sopId,
+        version_number: nextVersion,
+        title,
+        category_id: categoryId,
+        status,
+        steps_snapshot: snapshotPayload,
+        created_by: userId,
+        change_note: changeNote || `Updated to v${nextVersion}`,
+      }),
+      recordAuditEvent({
+        actorId: userId,
+        action: "sop.updated",
+        entityType: "sop",
+        entityId: sopId,
+        summary: `Updated SOP "${title}" to v${nextVersion} (${status})`,
+        metadata: { status, version: nextVersion, stepCount: steps.length },
+      }),
+    ]);
   }
 
-  const safeRemovedPaths = removedImagePaths.filter(
-    (path) => path.startsWith(`${sopId}/`) && !path.includes("..")
-  );
-  if (safeRemovedPaths.length > 0) {
-    await supabase.storage.from("sop-images").remove(safeRemovedPaths);
-  }
-
+  invalidateWorkspaceTags([
+    CACHE_TAGS.sops,
+    CACHE_TAGS.categories,
+    CACHE_TAGS.sop(sopId),
+  ]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   revalidatePath(`/sops/${sopId}`);
@@ -178,25 +230,14 @@ export async function duplicateSopAction(
     return { error: "Invalid SOP identifier." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
 
-  if (!user) {
-    return { error: "Your session expired. Sign in again." };
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const role = (profile?.role ?? "worker") as UserRole;
-  if (!canCreateOrEditSop(role)) {
+  if (!canCreateOrEditSop(auth.role)) {
     return { error: "Only Managers and CEOs can duplicate SOPs." };
   }
+
+  const { supabase, userId } = auth;
 
   const [{ data: sourceSop }, { data: sourceSteps }] = await Promise.all([
     supabase
@@ -223,7 +264,8 @@ export async function duplicateSopAction(
     title: copyTitle,
     category_id: sourceSop.category_id,
     status: "draft",
-    created_by: user.id,
+    created_by: userId,
+    current_version: 1,
   });
 
   if (insertSopError) {
@@ -231,36 +273,37 @@ export async function duplicateSopAction(
   }
 
   const stepsToClone = sourceSteps ?? [];
-  const newSteps = [];
   const copiedStoragePaths: string[] = [];
 
-  for (let i = 0; i < stepsToClone.length; i++) {
-    const srcStep = stepsToClone[i];
-    const newStepId = crypto.randomUUID();
-    let newImagePath: string | null = null;
+  // Copy all step images concurrently instead of sequentially
+  const newSteps = await Promise.all(
+    stepsToClone.map(async (srcStep, index) => {
+      const newStepId = crypto.randomUUID();
+      let newImagePath: string | null = null;
 
-    if (srcStep.image_path) {
-      const ext = srcStep.image_path.split(".").pop() || "png";
-      const targetPath = `${newSopId}/${newStepId}.${ext}`;
-      const { error: copyError } = await supabase.storage
-        .from("sop-images")
-        .copy(srcStep.image_path, targetPath);
+      if (srcStep.image_path) {
+        const ext = srcStep.image_path.split(".").pop() || "png";
+        const targetPath = `${newSopId}/${newStepId}.${ext}`;
+        const { error: copyError } = await supabase.storage
+          .from("sop-images")
+          .copy(srcStep.image_path, targetPath);
 
-      if (!copyError) {
-        newImagePath = targetPath;
-        copiedStoragePaths.push(targetPath);
+        if (!copyError) {
+          newImagePath = targetPath;
+          copiedStoragePaths.push(targetPath);
+        }
       }
-    }
 
-    newSteps.push({
-      id: newStepId,
-      sop_id: newSopId,
-      step_order: i,
-      title: srcStep.title,
-      description: srcStep.description,
-      image_path: newImagePath,
-    });
-  }
+      return {
+        id: newStepId,
+        sop_id: newSopId,
+        step_order: index,
+        title: srcStep.title,
+        description: srcStep.description,
+        image_path: newImagePath,
+      };
+    })
+  );
 
   if (newSteps.length > 0) {
     const { error: stepsError } = await supabase
@@ -268,23 +311,46 @@ export async function duplicateSopAction(
       .insert(newSteps);
 
     if (stepsError) {
-      await supabase.from("sops").delete().eq("id", newSopId);
-      if (copiedStoragePaths.length > 0) {
-        await supabase.storage.from("sop-images").remove(copiedStoragePaths);
-      }
+      await Promise.all([
+        supabase.from("sops").delete().eq("id", newSopId),
+        copiedStoragePaths.length > 0
+          ? supabase.storage.from("sop-images").remove(copiedStoragePaths)
+          : Promise.resolve(),
+      ]);
       return { error: stepsError.message };
     }
   }
 
-  await recordAuditEvent({
-    actorId: user.id,
-    action: "sop.duplicated",
-    entityType: "sop",
-    entityId: newSopId,
-    summary: `Duplicated "${sourceSop.title}" as draft`,
-    metadata: { sourceSopId },
-  });
+  const snapshotPayload: SopVersionStepSnapshot[] = newSteps.map((s) => ({
+    id: s.id,
+    step_order: s.step_order,
+    title: s.title,
+    description: s.description,
+    image_path: s.image_path,
+  }));
 
+  await Promise.all([
+    supabase.from("sop_versions").insert({
+      sop_id: newSopId,
+      version_number: 1,
+      title: copyTitle,
+      category_id: sourceSop.category_id,
+      status: "draft",
+      steps_snapshot: snapshotPayload,
+      created_by: userId,
+      change_note: `Duplicated from "${sourceSop.title}"`,
+    }),
+    recordAuditEvent({
+      actorId: userId,
+      action: "sop.duplicated",
+      entityType: "sop",
+      entityId: newSopId,
+      summary: `Duplicated "${sourceSop.title}" as draft`,
+      metadata: { sourceSopId },
+    }),
+  ]);
+
+  invalidateWorkspaceTags([CACHE_TAGS.sops, CACHE_TAGS.categories]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
 
@@ -302,26 +368,14 @@ export async function toggleSopStatusAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
 
-  if (!user) {
-    return { error: "Your session expired. Sign in again." };
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const role = (profile?.role ?? "worker") as UserRole;
-  if (!canCreateOrEditSop(role)) {
+  if (!canCreateOrEditSop(auth.role)) {
     return { error: "Only Managers and CEOs can change SOP status." };
   }
 
+  const { supabase, userId } = auth;
   const { data: updated, error: updateError } = await supabase
     .from("sops")
     .update({ status: parsed.data.status })
@@ -338,7 +392,7 @@ export async function toggleSopStatusAction(
   }
 
   await recordAuditEvent({
-    actorId: user.id,
+    actorId: userId,
     action: "sop.status_changed",
     entityType: "sop",
     entityId: updated.id,
@@ -346,9 +400,393 @@ export async function toggleSopStatusAction(
     metadata: { status: updated.status },
   });
 
+  invalidateWorkspaceTags([
+    CACHE_TAGS.sops,
+    CACHE_TAGS.categories,
+    CACHE_TAGS.sop(updated.id),
+  ]);
   revalidatePath("/", "layout");
   revalidatePath("/categories");
   revalidatePath(`/sops/${updated.id}`);
 
   return { status: updated.status as SopStatus };
+}
+
+export async function acknowledgeSopAction(
+  sopId: string,
+  versionNumber: number
+): Promise<{ acknowledgedAt?: string; error?: string }> {
+  const parsed = acknowledgeSopSchema.safeParse({ sopId, versionNumber });
+  if (!parsed.success) {
+    return { error: "Invalid SOP acknowledgment request." };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const { supabase, userId } = auth;
+  const nowIso = new Date().toISOString();
+
+  const { error: upsertError } = await supabase
+    .from("sop_acknowledgments")
+    .upsert(
+      {
+        sop_id: parsed.data.sopId,
+        user_id: userId,
+        acknowledged_version: parsed.data.versionNumber,
+        acknowledged_at: nowIso,
+      },
+      { onConflict: "sop_id,user_id" }
+    );
+
+  if (upsertError) {
+    return { error: upsertError.message };
+  }
+
+  await recordAuditEvent({
+    actorId: userId,
+    action: "sop.acknowledged",
+    entityType: "sop",
+    entityId: parsed.data.sopId,
+    summary: `Acknowledged SOP v${parsed.data.versionNumber}`,
+    metadata: { version: parsed.data.versionNumber },
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.acks, CACHE_TAGS.sop(parsed.data.sopId)]);
+  revalidatePath("/");
+  revalidatePath(`/sops/${parsed.data.sopId}`);
+
+  return { acknowledgedAt: nowIso };
+}
+
+export async function flagSopStepAction(
+  payload: FlagSopStepPayload
+): Promise<{ flagId?: string; error?: string }> {
+  const parsed = flagSopStepSchema.safeParse(payload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ?? "Check your feedback and try again.",
+    };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const { supabase, userId } = auth;
+  const { data: inserted, error: insertError } = await supabase
+    .from("sop_step_flags")
+    .insert({
+      sop_id: parsed.data.sopId,
+      step_id: parsed.data.stepId,
+      step_title_snapshot: parsed.data.stepTitle,
+      reported_by: userId,
+      note: parsed.data.note,
+      status: "open",
+    })
+    .select("id")
+    .single();
+
+  if (insertError) {
+    return { error: insertError.message };
+  }
+
+  await recordAuditEvent({
+    actorId: userId,
+    action: "sop.step_flagged",
+    entityType: "sop",
+    entityId: parsed.data.sopId,
+    summary: `Flagged step "${parsed.data.stepTitle}" as outdated`,
+    metadata: { stepId: parsed.data.stepId, flagId: inserted.id },
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.flags, CACHE_TAGS.sop(parsed.data.sopId)]);
+  revalidatePath("/");
+  revalidatePath(`/sops/${parsed.data.sopId}`);
+
+  return { flagId: inserted.id };
+}
+
+export async function resolveSopFlagAction(
+  flagId: string,
+  sopId: string
+): Promise<{ error?: string }> {
+  const parsed = resolveSopFlagSchema.safeParse({ flagId, sopId });
+  if (!parsed.success) {
+    return { error: "Invalid flag identifier." };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  if (!canCreateOrEditSop(auth.role)) {
+    return { error: "Only Managers and CEOs can resolve flags." };
+  }
+
+  const { supabase, userId } = auth;
+  const { error: updateError } = await supabase
+    .from("sop_step_flags")
+    .update({
+      status: "resolved",
+      resolved_by: userId,
+      resolved_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data.flagId)
+    .eq("sop_id", parsed.data.sopId);
+
+  if (updateError) {
+    return { error: updateError.message };
+  }
+
+  await recordAuditEvent({
+    actorId: userId,
+    action: "sop.flag_resolved",
+    entityType: "sop",
+    entityId: parsed.data.sopId,
+    summary: "Resolved an outdated-step flag",
+    metadata: { flagId: parsed.data.flagId },
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.flags, CACHE_TAGS.sop(parsed.data.sopId)]);
+  revalidatePath("/");
+  revalidatePath(`/sops/${parsed.data.sopId}`);
+
+  return {};
+}
+
+export async function toggleSopPinAction(
+  sopId: string,
+  isPinned: boolean
+): Promise<{ isPinned?: boolean; error?: string }> {
+  const parsed = toggleSopPinSchema.safeParse({ sopId, isPinned });
+  if (!parsed.success) {
+    return { error: "Invalid SOP pin request." };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  if (!canCreateOrEditSop(auth.role)) {
+    return { error: "Only Managers and CEOs can pin SOPs." };
+  }
+
+  const { supabase, userId } = auth;
+  const { data: updated, error: updateError } = await supabase
+    .from("sops")
+    .update({ is_pinned: parsed.data.isPinned })
+    .eq("id", parsed.data.sopId)
+    .select("id, title, is_pinned")
+    .maybeSingle();
+
+  if (updateError) {
+    return { error: updateError.message };
+  }
+
+  if (!updated) {
+    return { error: "SOP not found." };
+  }
+
+  await recordAuditEvent({
+    actorId: userId,
+    action: updated.is_pinned ? "sop.pinned" : "sop.unpinned",
+    entityType: "sop",
+    entityId: updated.id,
+    summary: updated.is_pinned
+      ? `Pinned "${updated.title}"`
+      : `Unpinned "${updated.title}"`,
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.sops, CACHE_TAGS.sop(updated.id)]);
+  revalidatePath("/");
+  revalidatePath(`/sops/${updated.id}`);
+
+  return { isPinned: updated.is_pinned };
+}
+
+export async function verifySopAction(
+  sopId: string
+): Promise<{ verifiedAt?: string; error?: string }> {
+  const parsed = verifySopSchema.safeParse({ sopId });
+  if (!parsed.success) {
+    return { error: "Invalid SOP identifier." };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  if (!canCreateOrEditSop(auth.role)) {
+    return { error: "Only Managers and CEOs can verify SOPs." };
+  }
+
+  const { supabase, userId } = auth;
+  const nowIso = new Date().toISOString();
+
+  const { data: updated, error: updateError } = await supabase
+    .from("sops")
+    .update({
+      verified_at: nowIso,
+      verified_by: userId,
+    })
+    .eq("id", parsed.data.sopId)
+    .select("id, title")
+    .maybeSingle();
+
+  if (updateError) {
+    return { error: updateError.message };
+  }
+
+  if (!updated) {
+    return { error: "SOP not found." };
+  }
+
+  await recordAuditEvent({
+    actorId: userId,
+    action: "sop.verified",
+    entityType: "sop",
+    entityId: updated.id,
+    summary: `Verified accuracy of "${updated.title}"`,
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.sops, CACHE_TAGS.sop(updated.id)]);
+  revalidatePath("/");
+  revalidatePath(`/sops/${updated.id}`);
+
+  return { verifiedAt: nowIso };
+}
+
+export async function restoreSopVersionAction(
+  sopId: string,
+  versionId: string
+): Promise<{ newVersion?: number; error?: string }> {
+  const parsed = restoreSopVersionSchema.safeParse({ sopId, versionId });
+  if (!parsed.success) {
+    return { error: "Invalid SOP version selection." };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  if (!canCreateOrEditSop(auth.role)) {
+    return { error: "Only Managers and CEOs can restore SOP versions." };
+  }
+
+  const { supabase, userId } = auth;
+
+  const [
+    { data: targetVersion },
+    { data: currentSop },
+    { data: existingSteps },
+  ] = await Promise.all([
+    supabase
+      .from("sop_versions")
+      .select("id, version_number, title, category_id, status, steps_snapshot")
+      .eq("id", parsed.data.versionId)
+      .eq("sop_id", parsed.data.sopId)
+      .maybeSingle(),
+    supabase
+      .from("sops")
+      .select("id, category_id, current_version")
+      .eq("id", parsed.data.sopId)
+      .maybeSingle(),
+    supabase.from("sop_steps").select("id").eq("sop_id", parsed.data.sopId),
+  ]);
+
+  if (!targetVersion || !currentSop) {
+    return { error: "Version snapshot could not be found." };
+  }
+
+  const restoredCategoryId = targetVersion.category_id ?? currentSop.category_id;
+  const nextVersion = (currentSop.current_version ?? 1) + 1;
+  const snapshotSteps = Array.isArray(targetVersion.steps_snapshot)
+    ? (targetVersion.steps_snapshot as SopVersionStepSnapshot[])
+    : [];
+
+  if (snapshotSteps.length === 0) {
+    return { error: "Cannot restore a version with zero steps." };
+  }
+
+  const { error: updateSopError } = await supabase
+    .from("sops")
+    .update({
+      title: targetVersion.title,
+      category_id: restoredCategoryId,
+      status: targetVersion.status,
+      current_version: nextVersion,
+    })
+    .eq("id", parsed.data.sopId);
+
+  if (updateSopError) {
+    return { error: updateSopError.message };
+  }
+
+  const restoredStepRows = snapshotSteps.map((step, index) => ({
+    id: step.id,
+    sop_id: parsed.data.sopId,
+    step_order: index,
+    title: step.title,
+    description: step.description,
+    image_path: step.image_path,
+  }));
+
+  const { error: upsertError } = await supabase
+    .from("sop_steps")
+    .upsert(restoredStepRows, { onConflict: "id" });
+
+  if (upsertError) {
+    return { error: upsertError.message };
+  }
+
+  const retainedIds = new Set(restoredStepRows.map((s) => s.id));
+  const staleIds = (existingSteps ?? [])
+    .map((row) => row.id)
+    .filter((id) => !retainedIds.has(id));
+
+  await Promise.all([
+    staleIds.length > 0
+      ? supabase
+          .from("sop_steps")
+          .delete()
+          .eq("sop_id", parsed.data.sopId)
+          .in("id", staleIds)
+      : Promise.resolve({ error: null }),
+    supabase.from("sop_versions").insert({
+      sop_id: parsed.data.sopId,
+      version_number: nextVersion,
+      title: targetVersion.title,
+      category_id: restoredCategoryId,
+      status: targetVersion.status,
+      steps_snapshot: restoredStepRows.map((s) => ({
+        id: s.id,
+        step_order: s.step_order,
+        title: s.title,
+        description: s.description,
+        image_path: s.image_path,
+      })),
+      created_by: userId,
+      change_note: `Restored from v${targetVersion.version_number}`,
+    }),
+    recordAuditEvent({
+      actorId: userId,
+      action: "sop.version_restored",
+      entityType: "sop",
+      entityId: parsed.data.sopId,
+      summary: `Restored "${targetVersion.title}" from v${targetVersion.version_number} as v${nextVersion}`,
+      metadata: {
+        fromVersion: targetVersion.version_number,
+        newVersion: nextVersion,
+      },
+    }),
+  ]);
+
+  invalidateWorkspaceTags([
+    CACHE_TAGS.sops,
+    CACHE_TAGS.categories,
+    CACHE_TAGS.sop(parsed.data.sopId),
+  ]);
+  revalidatePath("/", "layout");
+  revalidatePath("/categories");
+  revalidatePath(`/sops/${parsed.data.sopId}`);
+  revalidatePath(`/sops/${parsed.data.sopId}/edit`);
+
+  return { newVersion: nextVersion };
 }

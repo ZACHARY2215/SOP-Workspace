@@ -1,6 +1,16 @@
 import { cache } from "react";
+import { canCreateOrEditSop } from "@/lib/auth/permissions";
+import {
+  getCachedSopDetail,
+  getCachedTeamMembersBasic,
+} from "@/lib/cache/workspace-cache";
 import { createClient } from "@/lib/supabase/server";
-import type { SopStatus } from "@/lib/types/database";
+import type {
+  SopFlagStatus,
+  SopStatus,
+  SopVersionStepSnapshot,
+  UserRole,
+} from "@/lib/types/database";
 import { uuidSchema } from "@/lib/validations/sop";
 
 export interface LoadedSopStep {
@@ -20,105 +30,210 @@ export interface LoadedSop {
   status: SopStatus;
   created_by: string | null;
   author_name: string;
+  is_pinned: boolean;
+  verified_at: string | null;
+  verified_by_name: string | null;
+  current_version: number;
   created_at: string;
   updated_at: string;
   steps: LoadedSopStep[];
 }
 
-interface EmbeddedCategory {
-  name: string;
+export interface LoadedStepFlag {
+  id: string;
+  step_id: string | null;
+  step_title_snapshot: string;
+  reported_by: string | null;
+  reporter_name: string;
+  note: string;
+  status: SopFlagStatus;
+  created_at: string;
 }
 
-interface EmbeddedAuthor {
+export interface LoadedSopVersion {
+  id: string;
+  version_number: number;
+  title: string;
+  category_id: string | null;
+  status: SopStatus;
+  steps_snapshot: SopVersionStepSnapshot[];
+  author_name: string;
+  change_note: string | null;
+  created_at: string;
+}
+
+export interface ComplianceMemberRow {
+  user_id: string;
+  name: string;
+  role: UserRole;
+  acknowledged_version: number | null;
+  acknowledged_at: string | null;
+  is_current: boolean;
+}
+
+export interface SopWorkspaceExtras {
+  myAcknowledgment: {
+    acknowledged_version: number;
+    acknowledged_at: string;
+  } | null;
+  openFlags: LoadedStepFlag[];
+  versions: LoadedSopVersion[];
+  complianceRoster: ComplianceMemberRow[];
+}
+
+interface EmbeddedProfile {
   full_name: string | null;
   email: string | null;
 }
 
-interface EmbeddedStep {
-  id: string;
-  step_order: number;
-  title: string;
-  description: string | null;
-  image_path: string | null;
-}
-
-function pickSingleRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) return null;
-  return Array.isArray(value) ? (value[0] ?? null) : value;
+function formatEmbeddedProfile(
+  profile: EmbeddedProfile | EmbeddedProfile[] | null | undefined,
+  fallback = "Team member"
+): string {
+  const row = Array.isArray(profile) ? profile[0] : profile;
+  return row?.full_name?.trim() || row?.email?.trim() || fallback;
 }
 
 export const getSopWithSignedImages = cache(
-  async (sopId: string): Promise<LoadedSop | null> => {
+  async (
+    sopId: string,
+    viewerRole: UserRole = "worker"
+  ): Promise<LoadedSop | null> => {
     if (!uuidSchema.safeParse(sopId).success) {
       return null;
     }
 
-    const supabase = await createClient();
+    const sop = await getCachedSopDetail(sopId);
+    if (!sop) return null;
 
-    const { data: sop } = await supabase
-      .from("sops")
-      .select(
-        "id, title, category_id, status, created_by, created_at, updated_at, categories(name), profiles(full_name, email), sop_steps(id, step_order, title, description, image_path)"
-      )
-      .eq("id", sopId)
-      .maybeSingle();
-
-    if (!sop) {
+    if (sop.status !== "published" && !canCreateOrEditSop(viewerRole)) {
       return null;
     }
 
-    const category = pickSingleRelation(
-      sop.categories as EmbeddedCategory | EmbeddedCategory[] | null
-    );
-    const author = pickSingleRelation(
-      sop.profiles as EmbeddedAuthor | EmbeddedAuthor[] | null
-    );
-    const steps = ((sop.sop_steps as EmbeddedStep[] | null) ?? [])
-      .slice()
-      .sort((a, b) => a.step_order - b.step_order);
+    return sop;
+  }
+);
 
-    const imagePaths = steps
-      .map((step) => step.image_path)
-      .filter((path): path is string => Boolean(path));
-
-    const signedUrlMap = new Map<string, string>();
-    if (imagePaths.length > 0) {
-      try {
-        const { data: signedEntries } = await supabase.storage
-          .from("sop-images")
-          .createSignedUrls(imagePaths, 3600);
-
-        for (const entry of signedEntries ?? []) {
-          if (entry.path && entry.signedUrl) {
-            signedUrlMap.set(entry.path, entry.signedUrl);
-          }
-        }
-      } catch {
-        // Render steps cleanly even if a storage object cannot be signed
-      }
+export const getSopWorkspaceExtras = cache(
+  async (
+    sopId: string,
+    userId: string,
+    viewerRole: UserRole,
+    currentVersion: number
+  ): Promise<SopWorkspaceExtras> => {
+    if (!uuidSchema.safeParse(sopId).success) {
+      return {
+        myAcknowledgment: null,
+        openFlags: [],
+        versions: [],
+        complianceRoster: [],
+      };
     }
 
+    const supabase = await createClient();
+    const isEditor = canCreateOrEditSop(viewerRole);
+
+    const [
+      { data: ackRows },
+      { data: flagRows },
+      { data: versionRows },
+      teamMembers,
+    ] = await Promise.all([
+      isEditor
+        ? supabase
+            .from("sop_acknowledgments")
+            .select("user_id, acknowledged_version, acknowledged_at")
+            .eq("sop_id", sopId)
+        : supabase
+            .from("sop_acknowledgments")
+            .select("user_id, acknowledged_version, acknowledged_at")
+            .eq("sop_id", sopId)
+            .eq("user_id", userId),
+      supabase
+        .from("sop_step_flags")
+        .select(
+          "id, step_id, step_title_snapshot, reported_by, note, status, created_at, profiles!sop_step_flags_reported_by_fkey(full_name, email)"
+        )
+        .eq("sop_id", sopId)
+        .eq("status", "open")
+        .order("created_at", { ascending: false }),
+      isEditor
+        ? supabase
+            .from("sop_versions")
+            .select(
+              "id, version_number, title, category_id, status, steps_snapshot, change_note, created_at, profiles!sop_versions_created_by_fkey(full_name, email)"
+            )
+            .eq("sop_id", sopId)
+            .order("version_number", { ascending: false })
+            .limit(20)
+        : Promise.resolve({ data: null }),
+      isEditor ? getCachedTeamMembersBasic() : Promise.resolve([]),
+    ]);
+
+    const ackByUser = new Map<
+      string,
+      { acknowledged_version: number; acknowledged_at: string }
+    >();
+    for (const row of ackRows ?? []) {
+      ackByUser.set(row.user_id, {
+        acknowledged_version: row.acknowledged_version,
+        acknowledged_at: row.acknowledged_at,
+      });
+    }
+
+    const myAcknowledgment = ackByUser.get(userId) ?? null;
+
+    const openFlags: LoadedStepFlag[] = (flagRows ?? []).map((row) => ({
+      id: row.id,
+      step_id: row.step_id,
+      step_title_snapshot: row.step_title_snapshot,
+      reported_by: row.reported_by,
+      reporter_name: formatEmbeddedProfile(
+        row.profiles as EmbeddedProfile | EmbeddedProfile[] | null
+      ),
+      note: row.note,
+      status: row.status as SopFlagStatus,
+      created_at: row.created_at,
+    }));
+
+    const versions: LoadedSopVersion[] = (versionRows ?? []).map((row) => ({
+      id: row.id,
+      version_number: row.version_number,
+      title: row.title,
+      category_id: row.category_id,
+      status: row.status as SopStatus,
+      steps_snapshot: Array.isArray(row.steps_snapshot)
+        ? (row.steps_snapshot as SopVersionStepSnapshot[])
+        : [],
+      author_name: formatEmbeddedProfile(
+        row.profiles as EmbeddedProfile | EmbeddedProfile[] | null
+      ),
+      change_note: row.change_note ?? null,
+      created_at: row.created_at,
+    }));
+
+    const complianceRoster: ComplianceMemberRow[] = isEditor
+      ? teamMembers.map((member) => {
+          const ack = ackByUser.get(member.id);
+          return {
+            user_id: member.id,
+            name:
+              member.full_name?.trim() ||
+              member.email?.trim() ||
+              "Team member",
+            role: member.role,
+            acknowledged_version: ack?.acknowledged_version ?? null,
+            acknowledged_at: ack?.acknowledged_at ?? null,
+            is_current: ack?.acknowledged_version === currentVersion,
+          };
+        })
+      : [];
+
     return {
-      id: sop.id,
-      title: sop.title,
-      category_id: sop.category_id,
-      category_name: category?.name ?? "Uncategorized",
-      status: sop.status as SopStatus,
-      created_by: sop.created_by,
-      author_name:
-        author?.full_name?.trim() || author?.email?.trim() || "Team member",
-      created_at: sop.created_at,
-      updated_at: sop.updated_at,
-      steps: steps.map((step) => ({
-        id: step.id,
-        step_order: step.step_order,
-        title: step.title,
-        description: step.description ?? "",
-        image_path: step.image_path,
-        signed_image_url: step.image_path
-          ? signedUrlMap.get(step.image_path) ?? null
-          : null,
-      })),
+      myAcknowledgment,
+      openFlags,
+      versions,
+      complianceRoster,
     };
   }
 );
