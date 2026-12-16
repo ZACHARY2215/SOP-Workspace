@@ -9,12 +9,14 @@ import {
   Check,
   Clock,
   Copy,
+  Link2,
   Loader2,
   MailCheck,
   RefreshCw,
   Trash2,
   UserMinus,
   UserPlus,
+  X,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -102,6 +104,15 @@ export function TeamManager({
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<TeamMember | null>(null);
+  const [generatedInviteBanner, setGeneratedInviteBanner] = useState<{
+    email: string;
+    url: string;
+    notice?: string;
+  } | null>(null);
+  const [copiedBannerLink, setCopiedBannerLink] = useState(false);
+  const [inviteDeliveryMode, setInviteDeliveryMode] = useState<
+    "email" | "link" | null
+  >(null);
   const [isRemovingMember, startRemoveTransition] = useTransition();
   const [isInviting, startInviteTransition] = useTransition();
   const { isShaking: isInviteShaking, triggerShake: triggerInviteShake } =
@@ -125,9 +136,15 @@ export function TeamManager({
     },
   });
 
-  const onInviteSubmit = (values: InviteUserInput) => {
+  const submitInvite = (
+    values: InviteUserInput,
+    delivery: "email" | "link"
+  ) => {
+    setInviteDeliveryMode(delivery);
     startInviteTransition(async () => {
-      const result = await inviteTeamMemberAction(values);
+      const result = await inviteTeamMemberAction({ ...values, delivery });
+      setInviteDeliveryMode(null);
+
       if (result.error) {
         triggerInviteShake();
         toast.error(result.error);
@@ -146,7 +163,30 @@ export function TeamManager({
       }
 
       inviteForm.reset({ fullName: "", email: "", role: "worker" });
-      toast.success(`Invitation sent to ${values.email}`);
+
+      if (result.inviteUrl) {
+        setGeneratedInviteBanner({
+          email: values.email.toLowerCase(),
+          url: result.inviteUrl,
+          notice: result.fallbackNotice,
+        });
+        setCopiedBannerLink(false);
+        try {
+          await navigator.clipboard.writeText(result.inviteUrl);
+          setCopiedBannerLink(true);
+        } catch {
+          // User can copy from the inline banner box
+        }
+        if (result.fallbackNotice) {
+          toast.info(result.fallbackNotice);
+        } else {
+          toast.success(`Direct invite link ready for ${values.email}`);
+        }
+      } else {
+        setGeneratedInviteBanner(null);
+        toast.success(`Invitation sent to ${values.email}`);
+      }
+
       router.refresh();
     });
   };
@@ -170,7 +210,26 @@ export function TeamManager({
           : item
       )
     );
-    toast.success(`Invitation resent to ${updated.email}`);
+
+    if (result.inviteUrl) {
+      setGeneratedInviteBanner({
+        email: updated.email,
+        url: result.inviteUrl,
+        notice: result.fallbackNotice,
+      });
+      setCopiedBannerLink(false);
+      try {
+        await navigator.clipboard.writeText(result.inviteUrl);
+        setCopiedBannerLink(true);
+      } catch {
+        // Fallback to manual copy input
+      }
+      toast.info(
+        result.fallbackNotice ?? `Direct invite link ready for ${updated.email}`
+      );
+    } else {
+      toast.success(`Invitation resent to ${updated.email}`);
+    }
     router.refresh();
   };
 
@@ -301,10 +360,11 @@ export function TeamManager({
           </CardDescription>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="space-y-4">
           <form
-            onSubmit={inviteForm.handleSubmit(onInviteSubmit, () =>
-              triggerInviteShake()
+            onSubmit={inviteForm.handleSubmit(
+              (vals) => submitInvite(vals, "email"),
+              () => triggerInviteShake()
             )}
             noValidate
             className="space-y-4"
@@ -334,7 +394,7 @@ export function TeamManager({
                 />
               </div>
 
-              <div className="space-y-2 sm:col-span-4">
+              <div className="space-y-2 sm:col-span-5">
                 <Label htmlFor="invite-email">Email</Label>
                 <Input
                   id="invite-email"
@@ -354,7 +414,7 @@ export function TeamManager({
                 />
               </div>
 
-              <div className="space-y-2 sm:col-span-2">
+              <div className="space-y-2 sm:col-span-3">
                 <Label htmlFor="invite-role">Role</Label>
                 <select
                   id="invite-role"
@@ -367,14 +427,47 @@ export function TeamManager({
                   <option value="ceo">CEO</option>
                 </select>
               </div>
+            </div>
 
-              <div className="sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Use <span className="font-medium text-foreground">Create Link</span>{" "}
+                to share directly without using email quota.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isInviting || !serviceRoleConfigured}
+                  onClick={() =>
+                    void inviteForm.handleSubmit(
+                      (vals) => submitInvite(vals, "link"),
+                      () => triggerInviteShake()
+                    )()
+                  }
+                >
+                  {isInviting && inviteDeliveryMode === "link" ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Creating</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-4 w-4" aria-hidden="true" />
+                      <span>Create Link</span>
+                    </>
+                  )}
+                </Button>
+
                 <Button
                   type="submit"
                   disabled={isInviting || !serviceRoleConfigured}
-                  className="w-full"
                 >
-                  {isInviting ? (
+                  {isInviting && inviteDeliveryMode === "email" ? (
                     <>
                       <Loader2
                         className="h-4 w-4 animate-spin"
@@ -385,7 +478,7 @@ export function TeamManager({
                   ) : (
                     <>
                       <UserPlus className="h-4 w-4" aria-hidden="true" />
-                      <span>Invite</span>
+                      <span>Send Email Invite</span>
                     </>
                   )}
                 </Button>
@@ -416,6 +509,73 @@ export function TeamManager({
               </div>
             )}
           </form>
+
+          {generatedInviteBanner && (
+            <div
+              role="status"
+              className="rounded-lg bg-surface-elevated p-3.5 ring-1 ring-accent-indigo/40 space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Direct invite link ready for {generatedInviteBanner.email}
+                  </p>
+                  {generatedInviteBanner.notice && (
+                    <p className="text-xs text-muted-foreground">
+                      {generatedInviteBanner.notice}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGeneratedInviteBanner(null)}
+                  aria-label="Dismiss invite link"
+                  className="rounded p-1 text-muted-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Input
+                  type="text"
+                  readOnly
+                  value={generatedInviteBanner.url}
+                  aria-label="Direct invite link URL"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="font-mono text-xs bg-surface"
+                />
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        generatedInviteBanner.url
+                      );
+                      setCopiedBannerLink(true);
+                      toast.success("Invite link copied");
+                    } catch {
+                      toast.error("Select the URL field and copy manually.");
+                    }
+                  }}
+                >
+                  {copiedBannerLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

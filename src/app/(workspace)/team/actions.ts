@@ -49,9 +49,108 @@ async function requireCeoCaller(): Promise<
   return { userId: user.id };
 }
 
+function isEmailRateLimitError(message: string | undefined): boolean {
+  if (!message) return false;
+  return /rate limit|too many|429|over_email_send_rate_limit/i.test(message);
+}
+
+async function createDirectInviteLinkUser(params: {
+  admin: ReturnType<typeof createAdminClient>;
+  callerId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  origin: string;
+  auditAction: "team.invited" | "team.reinvited";
+}): Promise<{
+  pendingInvite?: PendingInvite;
+  inviteUrl?: string;
+  error?: string;
+}> {
+  const { admin, callerId, email, fullName, role, origin, auditAction } =
+    params;
+  const nowIso = new Date().toISOString();
+
+  const { data: linkData, error: linkError } =
+    await admin.auth.admin.generateLink({
+      type: "invite",
+      email,
+      options: {
+        data: { full_name: fullName },
+        redirectTo: `${origin}/auth/accept?type=invite`,
+      },
+    });
+
+  if (linkError || !linkData?.user || !linkData?.properties?.hashed_token) {
+    return {
+      error: linkError?.message ?? "Unable to create direct invite link.",
+    };
+  }
+
+  const { data: profileRow, error: upsertError } = await admin
+    .from("profiles")
+    .upsert(
+      {
+        id: linkData.user.id,
+        full_name: fullName,
+        email,
+        role,
+        account_status: "invited",
+        invited_at: nowIso,
+        activated_at: null,
+      },
+      { onConflict: "id" }
+    )
+    .select("id, full_name, email, role, invited_at, created_at")
+    .single();
+
+  if (upsertError || !profileRow) {
+    return {
+      error:
+        upsertError?.message ??
+        "Invite link created, but failed to assign workspace role.",
+    };
+  }
+
+  const inviteUrl = `${origin}/auth/accept?token_hash=${encodeURIComponent(
+    linkData.properties.hashed_token
+  )}&type=invite&next=${encodeURIComponent("/auth/set-password")}`;
+
+  await recordAuditEvent({
+    actorId: callerId,
+    action: auditAction,
+    entityType: "team",
+    entityId: profileRow.id,
+    summary:
+      auditAction === "team.reinvited"
+        ? `Generated direct invite link for ${email}`
+        : `Created direct invite link for ${email} as ${role.toUpperCase()}`,
+    metadata: { email, role, delivery: "link" },
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
+  revalidatePath("/team");
+
+  return {
+    pendingInvite: {
+      id: profileRow.id,
+      full_name: profileRow.full_name,
+      email: profileRow.email ?? email,
+      role: profileRow.role as UserRole,
+      invited_at: profileRow.invited_at ?? profileRow.created_at,
+    },
+    inviteUrl,
+  };
+}
+
 export async function inviteTeamMemberAction(
-  values: InviteUserInput
-): Promise<{ pendingInvite?: PendingInvite; error?: string }> {
+  values: InviteUserInput & { delivery?: "email" | "link" }
+): Promise<{
+  pendingInvite?: PendingInvite;
+  inviteUrl?: string;
+  fallbackNotice?: string;
+  error?: string;
+}> {
   const caller = await requireCeoCaller();
   if ("error" in caller) {
     return { error: caller.error };
@@ -64,7 +163,11 @@ export async function inviteTeamMemberAction(
     };
   }
 
-  const parsed = inviteUserSchema.safeParse(values);
+  const parsed = inviteUserSchema.safeParse({
+    fullName: values.fullName,
+    email: values.email,
+    role: values.role,
+  });
   if (!parsed.success) {
     return {
       error:
@@ -77,6 +180,7 @@ export async function inviteTeamMemberAction(
   const origin = await getAppOrigin();
   const email = parsed.data.email.toLowerCase();
   const nowIso = new Date().toISOString();
+  const delivery = values.delivery ?? "email";
 
   const { data: existingProfile } = await admin
     .from("profiles")
@@ -97,6 +201,18 @@ export async function inviteTeamMemberAction(
     };
   }
 
+  if (delivery === "link") {
+    return createDirectInviteLinkUser({
+      admin,
+      callerId: caller.userId,
+      email,
+      fullName: parsed.data.fullName,
+      role: parsed.data.role,
+      origin,
+      auditAction: "team.invited",
+    });
+  }
+
   const { data: inviteData, error: inviteError } =
     await admin.auth.admin.inviteUserByEmail(email, {
       data: {
@@ -104,6 +220,28 @@ export async function inviteTeamMemberAction(
       },
       redirectTo: `${origin}/auth/accept?type=invite`,
     });
+
+  if (inviteError && isEmailRateLimitError(inviteError.message)) {
+    const fallback = await createDirectInviteLinkUser({
+      admin,
+      callerId: caller.userId,
+      email,
+      fullName: parsed.data.fullName,
+      role: parsed.data.role,
+      origin,
+      auditAction: "team.invited",
+    });
+
+    if (fallback.error) {
+      return { error: fallback.error };
+    }
+
+    return {
+      ...fallback,
+      fallbackNotice:
+        "Email rate limit reached — created a direct invite link you can copy and share now.",
+    };
+  }
 
   if (inviteError || !inviteData.user) {
     return {
@@ -163,6 +301,8 @@ export async function reinviteTeamMemberAction(
 ): Promise<{
   pendingInvite?: PendingInvite;
   replacedUserId?: string;
+  inviteUrl?: string;
+  fallbackNotice?: string;
   error?: string;
 }> {
   const caller = await requireCeoCaller();
@@ -222,6 +362,31 @@ export async function reinviteTeamMemberAction(
       },
       redirectTo: `${origin}/auth/accept?type=invite`,
     });
+
+  if (inviteError && isEmailRateLimitError(inviteError.message)) {
+    const fallback = await createDirectInviteLinkUser({
+      admin,
+      callerId: caller.userId,
+      email,
+      fullName,
+      role,
+      origin,
+      auditAction: "team.reinvited",
+    });
+
+    if (fallback.error || !fallback.pendingInvite) {
+      return { error: fallback.error ?? "Unable to regenerate invite link." };
+    }
+
+    return {
+      pendingInvite: fallback.pendingInvite,
+      replacedUserId:
+        userId !== fallback.pendingInvite.id ? userId : undefined,
+      inviteUrl: fallback.inviteUrl,
+      fallbackNotice:
+        "Email rate limit reached — generated a direct invite link you can copy and share now.",
+    };
+  }
 
   if (inviteError || !inviteData.user) {
     return {
