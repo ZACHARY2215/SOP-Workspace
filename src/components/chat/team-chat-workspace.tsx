@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Pencil,
   Plus,
+  Search,
   SendHorizontal,
   SmilePlus,
   Trash2,
@@ -123,6 +124,8 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
   const [editingBody, setEditingBody] = useState("");
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [messageSearchQuery, setMessageSearchQuery] = useState("");
   const [lightboxData, setLightboxData] = useState<{
     url: string;
     caption?: string;
@@ -131,6 +134,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const presenceChannelRef = useRef<ReturnType<
     ReturnType<typeof createClient>["channel"]
@@ -268,6 +272,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
       setMobileRailOpen(false);
       setReplyTarget(null);
       setEditingMessageId(null);
+      setMessageSearchQuery("");
 
       setChannels((prev) =>
         prev.map((c) => (c.id === channelId ? { ...c, unread_count: 0 } : c))
@@ -853,6 +858,30 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
       .filter((name): name is string => Boolean(name));
   }, [activeChannelId, teammateMap, typingByChannel]);
 
+  const otherChannelsUnreadCount = useMemo(
+    () =>
+      channels
+        .filter((c) => c.id !== activeChannelId)
+        .reduce((sum, c) => sum + c.unread_count, 0),
+    [activeChannelId, channels]
+  );
+
+  const trimmedSearch = messageSearchQuery.trim().toLowerCase();
+  const visibleMessages = useMemo(() => {
+    if (!trimmedSearch) return activeMessages;
+    return activeMessages.filter((msg) => {
+      if (msg.body.toLowerCase().includes(trimmedSearch)) return true;
+      const senderName = msg.sender_id
+        ? teammateMap.get(msg.sender_id)?.name.toLowerCase() ?? ""
+        : "";
+      if (senderName.includes(trimmedSearch)) return true;
+      const sopTitle = msg.referenced_sop_id
+        ? sopRefMap.get(msg.referenced_sop_id)?.title.toLowerCase() ?? ""
+        : "";
+      return sopTitle.includes(trimmedSearch);
+    });
+  }, [activeMessages, sopRefMap, teammateMap, trimmedSearch]);
+
   const railContent = (
     <div className="flex h-full flex-col bg-surface">
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
@@ -987,7 +1016,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
   return (
     <div
       onPaste={handlePaste}
-      className="flex h-[calc(100svh-3.5rem)] min-h-0 bg-background md:h-svh"
+      className="flex h-[calc(100svh-3.5rem-3.25rem-env(safe-area-inset-bottom))] min-h-0 bg-background md:h-svh"
     >
       {/* Mobile Channel Drawer */}
       {mobileRailOpen && (
@@ -1019,6 +1048,11 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
             >
               <Hash className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Channels</span>
+              {otherChannelsUnreadCount > 0 && (
+                <span className="rounded bg-accent-indigo px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-white">
+                  {otherChannelsUnreadCount > 9 ? "9+" : otherChannelsUnreadCount}
+                </span>
+              )}
             </button>
 
             {activeChannel && (
@@ -1059,10 +1093,82 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
             )}
           </div>
 
-          <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
-            {onlineUserIds.size} online
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <Tooltip
+              content={searchOpen ? "Close search" : "Search messages"}
+              side="bottom"
+            >
+              <button
+                type="button"
+                aria-pressed={searchOpen}
+                aria-label="Search channel messages"
+                onClick={() => {
+                  const next = !searchOpen;
+                  setSearchOpen(next);
+                  if (!next) {
+                    setMessageSearchQuery("");
+                  } else {
+                    window.setTimeout(() => searchInputRef.current?.focus(), 0);
+                  }
+                }}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                  searchOpen
+                    ? "bg-surface-elevated text-accent-indigo"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
+
+            <span className="whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+              {onlineUserIds.size} online
+            </span>
+          </div>
         </header>
+
+        {/* Inline Message Search Bar */}
+        {searchOpen && (
+          <div className="flex shrink-0 items-center gap-2 border-b border-border bg-surface/70 px-4 py-2 sm:px-6">
+            <Search
+              className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={messageSearchQuery}
+              onChange={(event) => setMessageSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setMessageSearchQuery("");
+                  setSearchOpen(false);
+                }
+              }}
+              aria-label="Filter messages in this conversation"
+              placeholder="Filter messages by text, teammate, or referenced SOP..."
+              className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+            {trimmedSearch && (
+              <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">
+                {visibleMessages.length}{" "}
+                {visibleMessages.length === 1 ? "match" : "matches"}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMessageSearchQuery("");
+                setSearchOpen(false);
+              }}
+              aria-label="Close message search"
+              className="rounded p-1 text-muted-foreground hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Scrollable Message Stream */}
         <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-3">
@@ -1072,32 +1178,70 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
               <span>Loading messages...</span>
             </div>
           ) : activeMessages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center space-y-2 py-12">
+            <div className="flex h-full flex-col items-center justify-center text-center space-y-3 py-12">
               <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
                 <MessageSquare
                   className="h-5 w-5 text-muted-foreground"
                   aria-hidden="true"
                 />
               </div>
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-foreground">
+                  No messages yet in{" "}
+                  {activeChannel?.type === "dm"
+                    ? activeChannel.name
+                    : `#${activeChannel?.name ?? "general"}`}
+                </p>
+                <p className="max-w-xs text-xs text-muted-foreground">
+                  Start the conversation, reference an SOP, or paste a
+                  screenshot below.
+                </p>
+              </div>
+              {canPostInActiveChannel && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setSopPickerOpen(true)}
+                  >
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reference an SOP</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => composerRef.current?.focus()}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Write a message</span>
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : visibleMessages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center space-y-2.5 py-12">
               <p className="text-sm font-medium text-foreground">
-                No messages yet in{" "}
-                {activeChannel?.type === "dm"
-                  ? activeChannel.name
-                  : `#${activeChannel?.name ?? "general"}`}
+                No messages matched &ldquo;{messageSearchQuery.trim()}&rdquo;
               </p>
-              <p className="max-w-xs text-xs text-muted-foreground">
-                Start the conversation, reference an SOP, or paste a screenshot
-                below.
-              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setMessageSearchQuery("")}
+              >
+                Clear search
+              </Button>
             </div>
           ) : (
-            activeMessages.map((msg, idx) => {
+            visibleMessages.map((msg, idx) => {
               const sender = msg.sender_id
                 ? teammateMap.get(msg.sender_id)
                 : undefined;
               const senderName = sender?.name ?? "Team member";
               const senderRole = sender?.role ?? "worker";
-              const prevMsg = idx > 0 ? activeMessages[idx - 1] : null;
+              const prevMsg = idx > 0 ? visibleMessages[idx - 1] : null;
               const isGrouped =
                 Boolean(prevMsg) &&
                 prevMsg!.sender_id === msg.sender_id &&

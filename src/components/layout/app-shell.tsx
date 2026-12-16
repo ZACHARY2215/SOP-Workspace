@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Plus,
   Search,
+  User,
   Users,
   X,
 } from "lucide-react";
@@ -383,8 +384,101 @@ export function AppShell({ profile, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 min-w-0">{children}</main>
+        <main
+          className={cn(
+            "flex-1 min-w-0",
+            !isChatActive && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
+          )}
+        >
+          {children}
+        </main>
       </div>
+
+      {/* Mobile Thumb-Zone Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="no-print fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        <NavLink
+          href="/"
+          aria-current={isDashboardActive ? "page" : undefined}
+          className={cn(
+            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isDashboardActive
+              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Home</span>
+        </NavLink>
+
+        <NavLink
+          href="/chat"
+          aria-current={isChatActive ? "page" : undefined}
+          className={cn(
+            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isChatActive
+              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <span className="relative">
+            <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {hasUnreadChat && (
+              <span
+                aria-label="New chat messages"
+                className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-accent-indigo"
+              />
+            )}
+          </span>
+          <span>Chat</span>
+        </NavLink>
+
+        <NavLink
+          href="/categories"
+          aria-current={isCategoriesActive ? "page" : undefined}
+          className={cn(
+            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isCategoriesActive
+              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <FolderKanban className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Categories</span>
+        </NavLink>
+
+        {showTeamLink && (
+          <NavLink
+            href="/team"
+            aria-current={isTeamActive ? "page" : undefined}
+            className={cn(
+              "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isTeamActive
+                ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Team</span>
+          </NavLink>
+        )}
+
+        <NavLink
+          href="/account"
+          aria-current={isAccountActive ? "page" : undefined}
+          className={cn(
+            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isAccountActive
+              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Account</span>
+        </NavLink>
+      </nav>
 
       <CommandPalette
         open={commandOpen}

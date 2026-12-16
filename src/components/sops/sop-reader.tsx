@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   Download,
@@ -86,6 +87,8 @@ export function SopReader({
   const [myAck, setMyAck] = useState(extras.myAcknowledgment);
   const [openFlags, setOpenFlags] = useState(extras.openFlags);
   const [complianceExpanded, setComplianceExpanded] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
 
   const [flagTarget, setFlagTarget] = useState<{
     stepId: string;
@@ -116,6 +119,55 @@ export function SopReader({
     setMyAck(extras.myAcknowledgment);
     setOpenFlags(extras.openFlags);
   }, [extras.isBookmarked, extras.myAcknowledgment, extras.openFlags]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const updateScroll = () => {
+      rafId = 0;
+      const docHeight =
+        document.documentElement.scrollHeight - window.innerHeight;
+      if (docHeight <= 0) {
+        setScrollProgress(0);
+        return;
+      }
+      const next = Math.min(1, Math.max(0, window.scrollY / docHeight));
+      setScrollProgress(next);
+    };
+
+    const handleScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateScroll);
+      }
+    };
+
+    updateScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-reader-export-menu]")) {
+        setExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setExportMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   // Track recently viewed SOPs locally for instant Dashboard strip
   useEffect(() => {
@@ -381,15 +433,28 @@ export function SopReader({
   return (
     <div className="flex min-h-full flex-col">
       {/* Sticky Top Action Bar */}
-      <div className="no-print sticky top-14 z-20 border-b border-border bg-background px-5 py-3.5 sm:px-8 md:top-0">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-md px-1.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      <div className="no-print sticky top-14 z-20 border-b border-border bg-background md:top-0">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 items-center gap-1.5 text-sm"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Back to Dashboard</span>
-          </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Dashboard</span>
+              <span className="sm:hidden">Back</span>
+            </Link>
+            <ChevronRight
+              className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/60 sm:block"
+              aria-hidden="true"
+            />
+            <span className="hidden truncate text-xs font-medium text-muted-foreground sm:inline">
+              {sop.category_name}
+            </span>
+          </nav>
 
           <div className="flex flex-wrap items-center gap-2">
             <Tooltip
@@ -414,50 +479,89 @@ export function SopReader({
                   )}
                   aria-hidden="true"
                 />
-                <span className="hidden lg:inline">
+                <span className="hidden sm:inline">
                   {isBookmarked ? "Saved" : "Save"}
                 </span>
               </Button>
             </Tooltip>
 
-            <Tooltip content="Copy as Markdown checklist" side="bottom">
+            <div className="relative" data-reader-export-menu>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => void handleCopyMarkdown()}
-                className="h-9 px-3 text-sm"
-              >
-                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">Copy MD</span>
-              </Button>
-            </Tooltip>
-
-            <Tooltip content="Download .md file" side="bottom">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={handleDownloadMarkdown}
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((prev) => !prev)}
                 className="h-9 px-3 text-sm"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">.md</span>
+                <span className="hidden sm:inline">Export</span>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 text-muted-foreground transition-transform duration-150",
+                    exportMenuOpen && "rotate-180"
+                  )}
+                  aria-hidden="true"
+                />
               </Button>
-            </Tooltip>
 
-            <Tooltip content="Print or save as PDF" side="bottom">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => window.print()}
-                className="h-9 px-3 text-sm"
-              >
-                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Print</span>
-              </Button>
-            </Tooltip>
+              {exportMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Export options"
+                  className="absolute right-0 top-full z-30 mt-1.5 min-w-[190px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      void handleCopyMarkdown();
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
+                  >
+                    <FileDown
+                      className="h-3.5 w-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>Copy as Markdown</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      handleDownloadMarkdown();
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
+                  >
+                    <Download
+                      className="h-3.5 w-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>Download .md file</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      window.print();
+                    }}
+                    className="flex w-full items-center gap-2.5 border-t border-border/70 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
+                  >
+                    <Printer
+                      className="h-3.5 w-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>Print / Save as PDF</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             {canEdit && (
               <>
@@ -568,6 +672,19 @@ export function SopReader({
               </Button>
             )}
           </div>
+        </div>
+
+        {/* GPU-composited progress indicator (checklist completion or scroll progress) */}
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-full overflow-hidden bg-transparent"
+        >
+          <div
+            className="h-full w-full origin-left bg-accent-indigo transition-transform duration-150"
+            style={{
+              transform: `scaleX(${completedCount > 0 ? progressRatio : scrollProgress})`,
+            }}
+          />
         </div>
       </div>
 

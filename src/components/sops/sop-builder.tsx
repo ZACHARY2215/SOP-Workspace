@@ -258,12 +258,37 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       toast.error("An SOP must include at least one step.");
       return;
     }
-    setIsDirty(true);
 
-    setSteps((prev) => {
-      const target = prev.find((step) => step.id === stepId);
-      if (target) revokeIfBlobUrl(target.previewUrl);
-      return prev.filter((step) => step.id !== stepId);
+    const removedIndex = steps.findIndex((step) => step.id === stepId);
+    const removedStep = removedIndex >= 0 ? steps[removedIndex] : null;
+    if (!removedStep) return;
+
+    setIsDirty(true);
+    setSteps((prev) => prev.filter((step) => step.id !== stepId));
+    setValidationErrors((prev) => {
+      if (!prev.stepErrors[stepId]) return prev;
+      const nextStepErrors = { ...prev.stepErrors };
+      delete nextStepErrors[stepId];
+      return { ...prev, stepErrors: nextStepErrors };
+    });
+
+    const stepLabel = removedStep.title.trim()
+      ? `"${removedStep.title.trim()}"`
+      : `Step ${removedIndex + 1}`;
+
+    toast(`Removed ${stepLabel}`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setIsDirty(true);
+          setSteps((prev) => {
+            if (prev.some((s) => s.id === removedStep.id)) return prev;
+            const next = [...prev];
+            next.splice(Math.min(removedIndex, next.length), 0, removedStep);
+            return next;
+          });
+        },
+      },
     });
   };
 
@@ -665,93 +690,162 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         )}
       </div>
 
-      {/* Centered Step Builder */}
-      <div className="mx-auto w-full max-w-3xl px-4 py-8 pb-24 sm:px-6 space-y-6">
-        {isEdit && (
-          <div className="rounded-[10px] bg-surface p-4 shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70">
-            <label
-              htmlFor="sop-change-note"
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
+      {/* Centered Step Builder + Sticky Desktop Step Outline */}
+      <div className="mx-auto flex w-full max-w-5xl items-start gap-8 px-4 py-8 pb-24 sm:px-6">
+        <div className="min-w-0 flex-1 max-w-3xl space-y-6">
+          {isEdit && (
+            <div className="rounded-[10px] bg-surface p-4 shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70">
+              <label
+                htmlFor="sop-change-note"
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+              >
+                Version note (saved to v{(initialSop?.current_version ?? 1) + 1}{" "}
+                history)
+              </label>
+              <Input
+                id="sop-change-note"
+                type="text"
+                value={changeNote}
+                maxLength={240}
+                disabled={isSaving}
+                onChange={(event) => {
+                  setIsDirty(true);
+                  setChangeNote(event.target.value);
+                }}
+                placeholder="Optional summary of what changed (e.g., Updated billing portal URL)"
+              />
+            </div>
+          )}
+
+          {steps.map((step, index) => (
+            <div
+              key={step.id}
+              id={`builder-step-${step.id}`}
+              className="scroll-mt-28"
             >
-              Version note (saved to v{(initialSop?.current_version ?? 1) + 1}{" "}
-              history)
-            </label>
-            <Input
-              id="sop-change-note"
-              type="text"
-              value={changeNote}
-              maxLength={240}
+              <StepBuilderCard
+                step={step}
+                index={index}
+                total={steps.length}
+                titleError={validationErrors.stepErrors[step.id]}
+                disabled={isSaving}
+                showImageCoachmark={tourStep === 2 && index === 0}
+                onCoachmarkNext={advanceTour}
+                onCoachmarkSkip={finishTour}
+                titleInputRef={(el) => {
+                  stepTitleRefs.current[step.id] = el;
+                }}
+                onChangeTitle={(val) => handleUpdateStepTitle(step.id, val)}
+                onChangeDescription={(val) =>
+                  handleUpdateStepDescription(step.id, val)
+                }
+                onSelectImage={(file) => handleSelectImage(step.id, file)}
+                onRemoveImage={() => handleRemoveImage(step.id)}
+                onMoveUp={() => handleMoveStep(index, -1)}
+                onMoveDown={() => handleMoveStep(index, 1)}
+                onRemoveStep={() => handleRemoveStep(step.id)}
+              />
+            </div>
+          ))}
+
+          {/* Full-Width Horizontal Divider + Centered "+ Add Step" Button */}
+          <div className="relative pt-2">
+            <button
+              type="button"
               disabled={isSaving}
-              onChange={(event) => {
-                setIsDirty(true);
-                setChangeNote(event.target.value);
-              }}
-              placeholder="Optional summary of what changed (e.g., Updated billing portal URL)"
-            />
+              onClick={handleAddStep}
+              className="group flex w-full items-center gap-4 py-2 focus-visible:outline-none cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+            >
+              <span
+                aria-hidden="true"
+                className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
+              />
+              <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-md bg-surface px-4 py-2 text-sm font-medium text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border transition-[background-color,transform] duration-150 group-hover:bg-surface-hover group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring">
+                <Plus className="h-4 w-4 text-accent-indigo" aria-hidden="true" />
+                <span>Add Step</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
+              />
+            </button>
+
+            {tourStep === 3 && (
+              <SopCoachmark
+                title="3. Stack steps in order"
+                description="Click + Add Step to append the next instruction card and auto-focus its title. Reorder steps anytime with the arrows."
+                stepIndex={3}
+                totalSteps={4}
+                arrowSide="top"
+                onNext={advanceTour}
+                onSkip={finishTour}
+                className="mx-auto mt-2"
+              />
+            )}
           </div>
-        )}
+        </div>
 
-        {steps.map((step, index) => (
-          <StepBuilderCard
-            key={step.id}
-            step={step}
-            index={index}
-            total={steps.length}
-            titleError={validationErrors.stepErrors[step.id]}
-            disabled={isSaving}
-            showImageCoachmark={tourStep === 2 && index === 0}
-            onCoachmarkNext={advanceTour}
-            onCoachmarkSkip={finishTour}
-            titleInputRef={(el) => {
-              stepTitleRefs.current[step.id] = el;
-            }}
-            onChangeTitle={(val) => handleUpdateStepTitle(step.id, val)}
-            onChangeDescription={(val) =>
-              handleUpdateStepDescription(step.id, val)
-            }
-            onSelectImage={(file) => handleSelectImage(step.id, file)}
-            onRemoveImage={() => handleRemoveImage(step.id)}
-            onMoveUp={() => handleMoveStep(index, -1)}
-            onMoveDown={() => handleMoveStep(index, 1)}
-            onRemoveStep={() => handleRemoveStep(step.id)}
-          />
-        ))}
+        {/* Sticky Desktop Step Outline Rail */}
+        <aside
+          aria-label="Step outline"
+          className="hidden xl:block w-56 shrink-0 sticky top-24 rounded-[10px] bg-surface p-3.5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] space-y-3"
+        >
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              Step Outline
+            </span>
+            <span className="font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+              {steps.length}
+            </span>
+          </div>
 
-        {/* Full-Width Horizontal Divider + Centered "+ Add Step" Button */}
-        <div className="relative pt-2">
+          <ol className="max-h-[55svh] space-y-1 overflow-y-auto pr-0.5">
+            {steps.map((step, index) => {
+              const hasError = Boolean(validationErrors.stepErrors[step.id]);
+              return (
+                <li key={step.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById(`builder-step-${step.id}`)
+                        ?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
+                      stepTitleRefs.current[step.id]?.focus();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  >
+                    <span
+                      className={cn(
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[11px] font-semibold tabular-nums",
+                        hasError
+                          ? "bg-[var(--destructive-bg)] text-[var(--destructive-text)]"
+                          : "bg-surface-elevated text-foreground"
+                      )}
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {step.title.trim() || "Untitled step"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+
           <button
             type="button"
             disabled={isSaving}
             onClick={handleAddStep}
-            className="group flex w-full items-center gap-4 py-2 focus-visible:outline-none cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-50"
           >
-            <span
-              aria-hidden="true"
-              className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
-            />
-            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-md bg-surface px-4 py-2 text-sm font-medium text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border transition-[background-color,transform] duration-150 group-hover:bg-surface-hover group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring">
-              <Plus className="h-4 w-4 text-accent-indigo" aria-hidden="true" />
-              <span>Add Step</span>
-            </span>
-            <span
-              aria-hidden="true"
-              className="h-px flex-1 bg-border transition-colors group-hover:bg-border-strong"
-            />
+            <Plus className="h-3.5 w-3.5 text-accent-indigo" aria-hidden="true" />
+            <span>Add Step</span>
           </button>
-
-          {tourStep === 3 && (
-            <SopCoachmark
-              title="3. Stack steps in order"
-              description="Click + Add Step to append the next instruction card and auto-focus its title. Reorder steps anytime with the arrows."
-              stepIndex={3}
-              totalSteps={4}
-              arrowSide="top"
-              onNext={advanceTour}
-              onSkip={finishTour}
-              className="mx-auto mt-2"
-            />
-          )}
-        </div>
+        </aside>
       </div>
 
       <CreateCategoryDialog

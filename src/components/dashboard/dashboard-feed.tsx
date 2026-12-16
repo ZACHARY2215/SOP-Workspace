@@ -18,6 +18,7 @@ import {
   Flag,
   History,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
@@ -117,8 +118,30 @@ export function DashboardFeed({
   const [duplicatingSopId, setDuplicatingSopId] = useState<string | null>(null);
   const [togglingSopId, setTogglingSopId] = useState<string | null>(null);
   const [pinningSopId, setPinningSopId] = useState<string | null>(null);
+  const [openMenuSopId, setOpenMenuSopId] = useState<string | null>(null);
   const [showNewSopCoachmark, setShowNewSopCoachmark] = useState(false);
   const [isDeleting, startDeleteTransition] = useTransition();
+
+  useEffect(() => {
+    if (!openMenuSopId) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-sop-row-menu]")) {
+        setOpenMenuSopId(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenMenuSopId(null);
+      }
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenuSopId]);
 
   const canCreateOrEdit = canCreateOrEditSop(userRole);
 
@@ -506,6 +529,8 @@ export function DashboardFeed({
 
   const renderSopRow = (sop: DashboardSop, showCategoryBadge: boolean) => {
     const showDelete = canDeleteSop(userRole, sop.created_by, currentUserId);
+    const isBookmarked = bookmarkedIdSet.has(sop.id);
+    const isMenuOpen = openMenuSopId === sop.id;
     const isDuplicatingThis = duplicatingSopId === sop.id;
     const isTogglingThis = togglingSopId === sop.id;
     const isPinningThis = pinningSopId === sop.id;
@@ -521,7 +546,8 @@ export function DashboardFeed({
         onMouseEnter={() => prefetchSop(sop.id)}
         onFocus={() => prefetchSop(sop.id)}
         className={cn(
-          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-4 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
+          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
+          isMenuOpen && "z-20",
           isKeyboardFocused &&
             "bg-surface-elevated ring-2 ring-accent-indigo/75 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-accent-indigo"
         )}
@@ -643,99 +669,157 @@ export function DashboardFeed({
           </span>
 
           <Tooltip
-            content={
-              bookmarkedIdSet.has(sop.id)
-                ? "Remove bookmark"
-                : "Bookmark SOP"
-            }
+            content={isBookmarked ? "Remove bookmark" : "Bookmark SOP"}
           >
             <button
               type="button"
               onClick={() => handleToggleBookmark(sop)}
-              aria-pressed={bookmarkedIdSet.has(sop.id)}
+              aria-pressed={isBookmarked}
               aria-label={
-                bookmarkedIdSet.has(sop.id)
+                isBookmarked
                   ? `Remove ${sop.title} bookmark`
                   : `Bookmark ${sop.title}`
               }
               className={cn(
-                "rounded-md p-2 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                bookmarkedIdSet.has(sop.id)
+                "rounded-md p-2 transition-[color,opacity,background-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                isBookmarked
                   ? "text-accent-indigo"
-                  : "text-muted-foreground hover:text-foreground"
+                  : "text-muted-foreground hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
               )}
             >
               <Bookmark
-                className={cn(
-                  "h-4 w-4",
-                  bookmarkedIdSet.has(sop.id) && "fill-current"
-                )}
+                className={cn("h-4 w-4", isBookmarked && "fill-current")}
                 aria-hidden="true"
               />
             </button>
           </Tooltip>
 
           {canCreateOrEdit && (
-            <div className="fade-group flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-              <Tooltip content={sop.is_pinned ? "Unpin SOP" : "Pin to top"}>
-                <button
-                  type="button"
-                  disabled={isPinningThis}
-                  onClick={() => handleTogglePin(sop)}
-                  aria-label={
-                    sop.is_pinned ? `Unpin ${sop.title}` : `Pin ${sop.title}`
-                  }
-                  className={cn(
-                    "rounded-md p-2 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                    sop.is_pinned
-                      ? "text-accent-indigo"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Pin className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </Tooltip>
-
-              <Tooltip content="Duplicate as draft">
-                <button
-                  type="button"
-                  disabled={isDuplicatingThis}
-                  onClick={() => handleDuplicate(sop)}
-                  aria-label={`Duplicate ${sop.title}`}
-                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                >
-                  {isDuplicatingThis ? (
-                    <Loader2
-                      className="h-4 w-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              </Tooltip>
-
+            <div className="relative flex items-center gap-1" data-sop-row-menu>
               <Tooltip content="Edit SOP">
                 <Link
                   href={`/sops/${sop.id}/edit`}
                   aria-label={`Edit ${sop.title}`}
-                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-md p-2 text-muted-foreground transition-[color,opacity,background-color] duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                 >
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Tooltip>
 
-              {showDelete && (
-                <Tooltip content="Delete SOP">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={isMenuOpen}
+                aria-label={`More actions for ${sop.title}`}
+                onClick={() =>
+                  setOpenMenuSopId((prev) => (prev === sop.id ? null : sop.id))
+                }
+                className={cn(
+                  "rounded-md p-2 text-muted-foreground transition-[color,opacity,background-color] duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                  !isMenuOpen &&
+                    "sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100",
+                  isMenuOpen && "bg-surface-hover text-foreground opacity-100"
+                )}
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {isMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label={`Actions for ${sop.title}`}
+                  className="absolute right-0 top-full z-30 mt-1.5 min-w-[176px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
+                >
+                  <Link
+                    href={`/sops/${sop.id}/edit`}
+                    role="menuitem"
+                    onClick={() => setOpenMenuSopId(null)}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none"
+                  >
+                    <Pencil
+                      className="h-3.5 w-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>Edit SOP</span>
+                  </Link>
+
                   <button
                     type="button"
-                    onClick={() => setSopToDelete(sop)}
-                    aria-label={`Delete ${sop.title}`}
-                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    role="menuitem"
+                    disabled={isPinningThis}
+                    onClick={() => {
+                      setOpenMenuSopId(null);
+                      void handleTogglePin(sop);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer disabled:opacity-50"
                   >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <Pin
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        sop.is_pinned
+                          ? "text-accent-indigo"
+                          : "text-muted-foreground"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{sop.is_pinned ? "Unpin SOP" : "Pin to top"}</span>
                   </button>
-                </Tooltip>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isDuplicatingThis}
+                    onClick={() => {
+                      setOpenMenuSopId(null);
+                      void handleDuplicate(sop);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer disabled:opacity-50"
+                  >
+                    <Copy
+                      className="h-3.5 w-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>Duplicate as draft</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuSopId(null);
+                      void handleToggleBookmark(sop);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
+                  >
+                    <Bookmark
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        isBookmarked
+                          ? "fill-current text-accent-indigo"
+                          : "text-muted-foreground"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {isBookmarked ? "Remove bookmark" : "Bookmark SOP"}
+                    </span>
+                  </button>
+
+                  {showDelete && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenuSopId(null);
+                        setSopToDelete(sop);
+                      }}
+                      className="mt-0.5 flex w-full items-center gap-2.5 border-t border-border/70 px-3 py-2 text-left text-xs font-medium text-[var(--destructive-text)] transition-colors hover:bg-[var(--destructive-bg)] focus-visible:bg-[var(--destructive-bg)] focus-visible:outline-none cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Delete SOP</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -745,7 +829,7 @@ export function DashboardFeed({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 space-y-8">
+    <div className="mx-auto w-full max-w-5xl px-5 py-7 sm:px-8 space-y-7">
       {/* Top Bar: Title + Search + Status & Category Filters */}
       <header className="space-y-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -1003,7 +1087,7 @@ export function DashboardFeed({
           </div>
         </div>
       ) : (
-        <div className="space-y-9">
+        <div className="space-y-7">
           {/* Pinned SOPs Section */}
           {pinnedSops.length > 0 && (
             <section aria-label="Pinned SOPs" className="space-y-3">
