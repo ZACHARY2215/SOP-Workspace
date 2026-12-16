@@ -1,13 +1,19 @@
 "use client";
 
+import { useEffect } from "react";
 import { AlertCircle, RotateCcw } from "lucide-react";
 
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error("GlobalError boundary caught:", error);
+  }, [error]);
+
   return (
     <html lang="en">
       <body className="min-h-svh bg-background text-foreground flex items-center justify-center px-5 antialiased">
@@ -27,14 +33,23 @@ export default function GlobalError({
               view. Reload immediately to recover your session.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={reset}
-            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span>Reload page</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>Reload page</span>
+            </button>
+            <button
+              type="button"
+              onClick={reset}
+              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground ring-1 ring-border transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <span>Try recovering view</span>
+            </button>
+          </div>
         </div>
       </body>
     </html>

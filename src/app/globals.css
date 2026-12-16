@@ -208,9 +208,44 @@ html,
 body {
   background-color: var(--background);
   color: var(--foreground);
-  caret-color: var(--accent-indigo);
+  caret-color: transparent;
   overflow-x: clip;
   max-width: 100%;
+}
+
+/* Keep insertion caret strictly inside editable text fields & rich-text editors */
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="range"]):not([type="color"]),
+textarea,
+[contenteditable="true"],
+[contenteditable=""],
+[contenteditable="true"] *,
+.ProseMirror,
+.ProseMirror * {
+  caret-color: var(--accent-indigo);
+  user-select: text;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+header,
+nav,
+aside,
+button {
+  caret-color: transparent;
+}
+
+nav,
+button,
+[role="button"] {
+  user-select: none;
+}
+
+:where(h1, h2, h3, h4, h5, h6):not(a *, button *, .ProseMirror *, [contenteditable="true"] *) {
+  cursor: default;
 }
 
 /* Guarantee visible keyboard focus rings across the app */

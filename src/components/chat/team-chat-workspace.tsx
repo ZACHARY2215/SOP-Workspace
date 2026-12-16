@@ -137,6 +137,11 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
   > | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefetchedSopsRef = useRef<Set<string>>(new Set());
+  const activeChannelIdRef = useRef<string | null>(activeChannelId);
+
+  useEffect(() => {
+    activeChannelIdRef.current = activeChannelId;
+  }, [activeChannelId]);
 
   const teammateMap = useMemo(
     () => new Map(teammates.map((t) => [t.id, t])),
@@ -286,7 +291,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
     const supabase = createClient();
 
     const dbChannel = supabase
-      .channel("workspace-chat-db")
+      .channel(`workspace-chat-db-${currentUserId}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "chat_messages" },
@@ -344,7 +349,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
               if (ch.id !== row.channel_id) return ch;
               const isOtherSender =
                 Boolean(row.sender_id) && row.sender_id !== currentUserId;
-              const isInactive = row.channel_id !== activeChannelId;
+              const isInactive = row.channel_id !== activeChannelIdRef.current;
               return {
                 ...ch,
                 last_message_at: row.created_at,
@@ -356,7 +361,10 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
             })
           );
 
-          if (row.channel_id === activeChannelId && row.sender_id !== currentUserId) {
+          if (
+            row.channel_id === activeChannelIdRef.current &&
+            row.sender_id !== currentUserId
+          ) {
             void markChannelReadAction(row.channel_id);
           }
         }
@@ -508,7 +516,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
       void supabase.removeChannel(dbChannel);
       void supabase.removeChannel(presence);
     };
-  }, [activeChannelId, currentUserId]);
+  }, [currentUserId]);
 
   const broadcastTyping = (channelId: string | null) => {
     const channel = presenceChannelRef.current;

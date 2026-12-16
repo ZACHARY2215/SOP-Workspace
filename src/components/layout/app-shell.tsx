@@ -14,7 +14,11 @@ import {
   X,
 } from "lucide-react";
 import { CommandPalette } from "@/components/layout/command-palette";
-import { NotificationBell } from "@/components/layout/notification-bell";
+import {
+  NotificationBellButton,
+  NotificationInboxDialog,
+  useWorkspaceNotifications,
+} from "@/components/layout/notification-bell";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { NavLink } from "@/components/ui/nav-link";
 import { ThemeQuickToggle } from "@/components/ui/theme-toggle";
@@ -37,7 +41,15 @@ export function AppShell({ profile, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
+
+  const {
+    notifications,
+    unreadCount,
+    handleOpenItem,
+    handleMarkAllRead,
+  } = useWorkspaceNotifications(profile.id);
 
   const canCreate = canCreateOrEditSop(profile.role);
   const showTeamLink = canManageTeam(profile.role);
@@ -56,7 +68,7 @@ export function AppShell({ profile, children }: AppShellProps) {
     const supabase = createClient();
 
     const channel = supabase
-      .channel(`sidebar-chat-badge-${profile.id}`)
+      .channel(`sidebar-chat-badge-${profile.id}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "chat_messages" },
@@ -130,7 +142,10 @@ export function AppShell({ profile, children }: AppShellProps) {
             </Link>
 
             <div className="flex items-center gap-1">
-              <NotificationBell userId={profile.id} />
+              <NotificationBellButton
+                unreadCount={unreadCount}
+                onClick={() => setInboxOpen(true)}
+              />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -343,7 +358,10 @@ export function AppShell({ profile, children }: AppShellProps) {
           </Link>
 
           <div className="flex items-center gap-1.5">
-            <NotificationBell userId={profile.id} />
+            <NotificationBellButton
+              unreadCount={unreadCount}
+              onClick={() => setInboxOpen(true)}
+            />
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
@@ -373,6 +391,15 @@ export function AppShell({ profile, children }: AppShellProps) {
         onClose={() => setCommandOpen(false)}
         canCreate={canCreate}
         canManageTeam={showTeamLink}
+      />
+
+      <NotificationInboxDialog
+        open={inboxOpen}
+        onClose={() => setInboxOpen(false)}
+        notifications={notifications}
+        unreadCount={unreadCount}
+        onOpenItem={handleOpenItem}
+        onMarkAllRead={handleMarkAllRead}
       />
     </div>
   );
