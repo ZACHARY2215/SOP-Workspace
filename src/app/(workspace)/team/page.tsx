@@ -83,9 +83,10 @@ export default async function TeamPage() {
 
   for (const member of profiles) {
     const authUser = authUserMap.get(member.id);
-    const isConfirmedAndSignedIn = authUser
-      ? Boolean(authUser.email_confirmed_at && authUser.last_sign_in_at)
-      : member.account_status !== "invited";
+    const isConfirmedAndSignedIn =
+      member.account_status === "active" ||
+      (!member.account_status &&
+        Boolean(authUser?.email_confirmed_at && authUser?.last_sign_in_at));
 
     if (isConfirmedAndSignedIn) {
       initialMembers.push({

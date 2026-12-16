@@ -1,10 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  CACHE_TAGS,
-  invalidateWorkspaceTags,
-} from "@/lib/cache/workspace-cache";
+import { activateUserProfile } from "@/lib/auth/activation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeRedirectPath } from "@/lib/validations/auth";
@@ -24,25 +20,27 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
 
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
-      revalidatePath("/team");
       if (type === "invite" || type === "recovery") {
         return NextResponse.redirect(`${origin}/auth/set-password`);
+      }
+      if (data.user?.id) {
+        await activateUserProfile(data.user.id);
       }
       return NextResponse.redirect(`${origin}${next}`);
     }
   } else if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type,
     });
     if (!error) {
-      invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
-      revalidatePath("/team");
       if (type === "invite" || type === "recovery") {
         return NextResponse.redirect(`${origin}/auth/set-password`);
+      }
+      if (data.user?.id) {
+        await activateUserProfile(data.user.id);
       }
       return NextResponse.redirect(`${origin}${next}`);
     }

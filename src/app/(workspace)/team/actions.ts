@@ -185,7 +185,7 @@ export async function reinviteTeamMemberAction(
   const [{ data: targetProfile }, { data: authUserRes }] = await Promise.all([
     admin
       .from("profiles")
-      .select("id, full_name, email, role")
+      .select("id, full_name, email, role, account_status")
       .eq("id", userId)
       .maybeSingle(),
     admin.auth.admin.getUserById(userId),
@@ -195,10 +195,11 @@ export async function reinviteTeamMemberAction(
     return { error: "Pending invitation not found." };
   }
 
-  const authUser = authUserRes.user;
-  if (authUser.email_confirmed_at && authUser.last_sign_in_at) {
-    return { error: "This teammate has already confirmed and signed in." };
+  if (targetProfile.account_status === "active") {
+    return { error: "This teammate has already completed onboarding." };
   }
+
+  const authUser = authUserRes.user;
 
   const email = (targetProfile.email ?? authUser.email ?? "").toLowerCase();
   if (!email) {
@@ -298,7 +299,7 @@ export async function generateInviteLinkAction(
   const [{ data: targetProfile }, { data: authUserRes }] = await Promise.all([
     admin
       .from("profiles")
-      .select("id, email")
+      .select("id, email, account_status")
       .eq("id", userId)
       .maybeSingle(),
     admin.auth.admin.getUserById(userId),
@@ -308,10 +309,11 @@ export async function generateInviteLinkAction(
     return { error: "Pending invitation not found." };
   }
 
-  const authUser = authUserRes.user;
-  if (authUser.email_confirmed_at && authUser.last_sign_in_at) {
-    return { error: "This teammate has already confirmed and signed in." };
+  if (targetProfile.account_status === "active") {
+    return { error: "This teammate has already completed onboarding." };
   }
+
+  const authUser = authUserRes.user;
 
   const email = (targetProfile.email ?? authUser.email ?? "").toLowerCase();
   if (!email) {
@@ -369,14 +371,15 @@ export async function revokeInviteAction(
 
   const admin = createAdminClient();
   const [{ data: targetProfile }, { data: authUserRes }] = await Promise.all([
-    admin.from("profiles").select("id, email").eq("id", userId).maybeSingle(),
+    admin
+      .from("profiles")
+      .select("id, email, account_status")
+      .eq("id", userId)
+      .maybeSingle(),
     admin.auth.admin.getUserById(userId),
   ]);
 
-  if (
-    authUserRes?.user?.email_confirmed_at &&
-    authUserRes?.user?.last_sign_in_at
-  ) {
+  if (targetProfile?.account_status === "active") {
     return {
       error: "This teammate is already active. Remove them from Team Members instead.",
     };

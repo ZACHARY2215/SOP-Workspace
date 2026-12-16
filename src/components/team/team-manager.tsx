@@ -436,8 +436,11 @@ export function TeamManager({
               </Badge>
             </div>
             <CardDescription>
-              Waiting for email verification and first sign-in before joining
-              the active workspace list.
+              Waiting for email verification and password setup before joining
+              the active workspace list. Share{" "}
+              <span className="font-medium text-foreground">Copy link</span>{" "}
+              directly or click Reinvite to email again (each new link replaces
+              earlier ones).
             </CardDescription>
           </CardHeader>
 

@@ -1,16 +1,14 @@
 "use server";
 
+import type { EmailOtpType } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { activateUserProfile } from "@/lib/auth/activation";
 import { getAppOrigin } from "@/lib/auth/origin";
 import {
   getSignupPolicy,
   isEmailAllowedForSignup,
 } from "@/lib/auth/signup-policy";
-import {
-  CACHE_TAGS,
-  invalidateWorkspaceTags,
-} from "@/lib/cache/workspace-cache";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -56,7 +54,7 @@ export async function signInAction(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   });
@@ -65,8 +63,9 @@ export async function signInAction(
     return { error: error.message };
   }
 
-  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
-  revalidatePath("/team");
+  if (data.user?.id) {
+    await activateUserProfile(data.user.id);
+  }
   revalidatePath("/", "layout");
   redirect(sanitizeRedirectPath(values.next));
 }
@@ -205,10 +204,69 @@ export async function setPasswordAction(
     return { error: error.message };
   }
 
-  invalidateWorkspaceTags([CACHE_TAGS.teamCount]);
-  revalidatePath("/team");
+  await activateUserProfile(user.id);
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+const ALLOWED_VERIFY_OTP_TYPES = new Set<EmailOtpType>([
+  "invite",
+  "magiclink",
+  "recovery",
+  "signup",
+  "email",
+]);
+
+export async function verifyAuthTokenAction(input: {
+  tokenHash: string;
+  type: EmailOtpType;
+  next?: string;
+}): Promise<{ redirectTo?: string; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Workspace authentication is not configured." };
+  }
+
+  const trimmedHash = input.tokenHash.trim();
+  if (!trimmedHash || trimmedHash.length < 10) {
+    return {
+      error:
+        "This verification or invitation link is incomplete. Ask your CEO to send a fresh invitation.",
+    };
+  }
+
+  if (!ALLOWED_VERIFY_OTP_TYPES.has(input.type)) {
+    return {
+      error: "Unsupported authentication link type.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({
+    token_hash: trimmedHash,
+    type: input.type,
+  });
+
+  if (error) {
+    return {
+      error:
+        "This invitation or verification link has expired or was already used. Ask your CEO to send a fresh link.",
+    };
+  }
+
+  const safeNext = sanitizeRedirectPath(input.next);
+  const shouldSetPassword =
+    input.type === "invite" ||
+    input.type === "recovery" ||
+    safeNext === "/auth/set-password";
+
+  if (!shouldSetPassword && data.user?.id) {
+    await activateUserProfile(data.user.id);
+  }
+
+  revalidatePath("/", "layout");
+  return {
+    redirectTo: shouldSetPassword ? "/auth/set-password" : safeNext,
+  };
 }
 
 export async function signOutAction(): Promise<void> {

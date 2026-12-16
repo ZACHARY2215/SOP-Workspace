@@ -1,11 +1,13 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { verifyAuthTokenAction } from "@/app/(auth)/actions";
 import { BrandMark } from "@/components/ui/brand-mark";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -13,23 +15,44 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useErrorShake } from "@/lib/hooks/use-shake";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 import { sanitizeRedirectPath } from "@/lib/validations/auth";
 
 function AuthAcceptHandler() {
-  const router = useRouter();
   const searchParams = useSearchParams();
+  const queryCode = searchParams.get("code");
+  const queryTokenHash = searchParams.get("token_hash");
+  const queryType = searchParams.get("type") as EmailOtpType | null;
+  const rawNext = searchParams.get("next");
+  const nextPath = sanitizeRedirectPath(rawNext);
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusLabel, setStatusLabel] = useState<string>(
+    "Confirming your credentials..."
+  );
+  const [isVerifyingOtp, startVerifyTransition] = useTransition();
+  const handledRef = useRef(false);
+  const { isShaking, triggerShake } = useErrorShake();
+
+  const needsManualTokenConfirm = Boolean(queryTokenHash && queryType);
+
+  const isInviteOrRecovery =
+    queryType === "invite" ||
+    queryType === "recovery" ||
+    nextPath === "/auth/set-password";
 
   useEffect(() => {
+    // Never auto-consume one-time token_hash links on mount — link previewers,
+    // mail scanners, and browser prefetchers would burn the single-use OTP.
+    if (needsManualTokenConfirm || handledRef.current) return;
+    handledRef.current = true;
+
     let cancelled = false;
 
-    const completeAuth = async () => {
+    const completeRedirectAuth = async () => {
       const supabase = createClient();
-      const queryCode = searchParams.get("code");
-      const queryTokenHash = searchParams.get("token_hash");
-      const queryType = searchParams.get("type") as EmailOtpType | null;
-      const nextPath = sanitizeRedirectPath(searchParams.get("next"));
 
       const hashRaw =
         typeof window !== "undefined" && window.location.hash.startsWith("#")
@@ -40,7 +63,8 @@ function AuthAcceptHandler() {
       const refreshToken = hashParams.get("refresh_token");
       const hashType = hashParams.get("type");
       const hashErrorDesc =
-        hashParams.get("error_description") ?? searchParams.get("error_description");
+        hashParams.get("error_description") ??
+        searchParams.get("error_description");
 
       if (hashErrorDesc) {
         if (!cancelled) {
@@ -54,9 +78,11 @@ function AuthAcceptHandler() {
         effectiveType === "invite" ||
         effectiveType === "recovery" ||
         nextPath === "/auth/set-password";
+      const targetUrl = shouldSetPassword ? "/auth/set-password" : nextPath;
 
       try {
         if (accessToken && refreshToken) {
+          setStatusLabel("Completing workspace sign-in...");
           const { error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
@@ -71,49 +97,37 @@ function AuthAcceptHandler() {
               "",
               window.location.pathname + window.location.search
             );
+            window.location.assign(targetUrl);
           }
-          router.replace(shouldSetPassword ? "/auth/set-password" : nextPath);
-          router.refresh();
-          return;
-        }
-
-        if (queryTokenHash && queryType) {
-          const { error } = await supabase.auth.verifyOtp({
-            token_hash: queryTokenHash,
-            type: queryType,
-          });
-          if (error) {
-            if (!cancelled) setErrorMessage(error.message);
-            return;
-          }
-          router.replace(shouldSetPassword ? "/auth/set-password" : nextPath);
-          router.refresh();
           return;
         }
 
         if (queryCode) {
-          const { error } = await supabase.auth.exchangeCodeForSession(queryCode);
+          setStatusLabel("Exchanging verification code...");
+          const { error } = await supabase.auth.exchangeCodeForSession(
+            queryCode
+          );
           if (error) {
             if (!cancelled) setErrorMessage(error.message);
             return;
           }
-          router.replace(shouldSetPassword ? "/auth/set-password" : nextPath);
-          router.refresh();
+          if (typeof window !== "undefined") {
+            window.location.assign(targetUrl);
+          }
           return;
         }
 
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (user) {
-          router.replace(shouldSetPassword ? "/auth/set-password" : nextPath);
-          router.refresh();
+        if (user && typeof window !== "undefined") {
+          window.location.assign(targetUrl);
           return;
         }
 
         if (!cancelled) {
           setErrorMessage(
-            "This verification or invitation link is invalid or has expired. Ask your CEO to send a fresh invitation."
+            "This verification or invitation link is invalid or has expired. Ask your CEO to send a fresh invitation or copy a new link."
           );
         }
       } catch {
@@ -125,14 +139,108 @@ function AuthAcceptHandler() {
       }
     };
 
-    void completeAuth();
+    void completeRedirectAuth();
     return () => {
       cancelled = true;
     };
-  }, [router, searchParams]);
+  }, [needsManualTokenConfirm, nextPath, queryCode, queryType, searchParams]);
+
+  const handleConfirmOneTimeLink = () => {
+    if (!queryTokenHash || !queryType) return;
+    setErrorMessage(null);
+
+    startVerifyTransition(async () => {
+      const result = await verifyAuthTokenAction({
+        tokenHash: queryTokenHash,
+        type: queryType,
+        next: nextPath,
+      });
+
+      if (result.error || !result.redirectTo) {
+        setErrorMessage(
+          result.error ??
+            "This invitation or verification link has expired or was already used."
+        );
+        triggerShake();
+        return;
+      }
+
+      window.location.assign(result.redirectTo);
+    });
+  };
+
+  if (needsManualTokenConfirm && !errorMessage) {
+    return (
+      <Card
+        className={cn(
+          "w-full max-w-md shadow-[0_8px_28px_var(--shadow-color-strong)]",
+          isShaking && "animate-field-shake"
+        )}
+      >
+        <CardHeader className="space-y-3 text-center">
+          <div className="mx-auto flex items-center justify-center gap-2">
+            <BrandMark className="h-7 w-7" />
+            <span className="text-sm font-semibold tracking-tight text-foreground">
+              SOP Workspace
+            </span>
+          </div>
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--indigo-badge-bg)]">
+            <ShieldCheck
+              className="h-5 w-5 text-[var(--indigo-badge-text)]"
+              aria-hidden="true"
+            />
+          </div>
+          <CardTitle className="text-xl">
+            {isInviteOrRecovery
+              ? "You're invited to SOP Workspace"
+              : "Verify your email"}
+          </CardTitle>
+          <CardDescription>
+            {isInviteOrRecovery
+              ? "Click below to confirm your invitation and choose your workspace password."
+              : "Click below to finish verifying your account."}
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-3">
+          <Button
+            type="button"
+            disabled={isVerifyingOtp}
+            onClick={handleConfirmOneTimeLink}
+            className="w-full"
+          >
+            {isVerifyingOtp ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Confirming link...</span>
+              </>
+            ) : (
+              <>
+                <span>
+                  {isInviteOrRecovery
+                    ? "Accept Invitation & Continue"
+                    : "Verify & Continue"}
+                </span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </>
+            )}
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">
+            One-time security confirmation prevents email scanners from expiring
+            your link.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
-    <Card className="w-full max-w-md shadow-[0_8px_28px_var(--shadow-color-strong)]">
+    <Card
+      className={cn(
+        "w-full max-w-md shadow-[0_8px_28px_var(--shadow-color-strong)]",
+        isShaking && "animate-field-shake"
+      )}
+    >
       <CardHeader className="space-y-3 text-center">
         <div className="mx-auto flex items-center justify-center gap-2">
           <BrandMark className="h-7 w-7" />
@@ -146,7 +254,7 @@ function AuthAcceptHandler() {
         <CardDescription>
           {errorMessage
             ? "We could not confirm your workspace invitation or verification link."
-            : "Confirming your credentials and preparing your workspace session."}
+            : statusLabel}
         </CardDescription>
       </CardHeader>
 
@@ -176,7 +284,7 @@ function AuthAcceptHandler() {
               className="h-4 w-4 animate-spin text-accent-indigo"
               aria-hidden="true"
             />
-            <span>Completing sign-in...</span>
+            <span>Preparing your session...</span>
           </div>
         )}
       </CardContent>
@@ -194,7 +302,7 @@ export default function AuthAcceptPage() {
               className="h-4 w-4 animate-spin text-accent-indigo"
               aria-hidden="true"
             />
-            <span>Verifying invitation...</span>
+            <span>Loading invitation...</span>
           </CardContent>
         </Card>
       }
