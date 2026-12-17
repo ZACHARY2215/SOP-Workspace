@@ -21,6 +21,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import {
+  EmptyStateGuide,
+  ProgressActionButton,
+} from "@/components/ui/interaction-kit";
 import { Label } from "@/components/ui/label";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useErrorShake } from "@/lib/hooks/use-shake";
@@ -178,7 +182,7 @@ export function CategoriesManager({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 space-y-8">
+    <div className="animate-mask-reveal mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 space-y-8">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Categories
@@ -195,9 +199,12 @@ export function CategoriesManager({
           noValidate
           className={cn("space-y-2", isCreateShaking && "animate-field-shake")}
         >
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <Label htmlFor="new-category-name" className="sr-only">
+              <Label
+                htmlFor="new-category-name"
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+              >
                 New category name
               </Label>
               <Input
@@ -208,25 +215,20 @@ export function CategoriesManager({
                   setNewName(event.target.value);
                   if (createError) setCreateError(null);
                 }}
-                placeholder="New category name (e.g., Client Onboarding)..."
+                placeholder="e.g., Client Onboarding"
                 disabled={isCreating}
                 aria-invalid={createError ? "true" : "false"}
                 aria-describedby={createError ? "create-category-error" : undefined}
               />
             </div>
-            <Button type="submit" disabled={isCreating}>
-              {isCreating ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Adding...</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Add category</span>
-                </>
-              )}
-            </Button>
+            <ProgressActionButton
+              type="submit"
+              isLoading={isCreating}
+              progressLabel="Adding..."
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Add category</span>
+            </ProgressActionButton>
           </div>
 
           {createError && (
@@ -242,22 +244,23 @@ export function CategoriesManager({
       )}
 
       {categories.length === 0 ? (
-        <div className="rounded-[10px] bg-surface px-6 py-14 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-2.5">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
-            <FolderKanban
-              className="h-5 w-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </div>
-          <h2 className="text-base font-medium text-foreground">
-            No categories yet
-          </h2>
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-            {canManage
-              ? "Add your first category above before creating standard operating procedures."
-              : "Categories created by Managers or the CEO will appear here."}
-          </p>
-        </div>
+        <EmptyStateGuide
+          icon={<FolderKanban className="h-5 w-5" aria-hidden="true" />}
+          title="No categories yet"
+          description={
+            canManage
+              ? "Every SOP belongs to a category so teammates can scan workflows fast."
+              : "Categories created by Managers or the CEO will appear here."
+          }
+          tips={
+            canManage
+              ? [
+                  "Group by team or workflow — for example: Onboarding, Client Delivery, or Security.",
+                  "Type a category name in the field above and press Enter to add it right away.",
+                ]
+              : undefined
+          }
+        />
       ) : (
         <ul className="space-y-2.5">
           {categories.map((cat) => {

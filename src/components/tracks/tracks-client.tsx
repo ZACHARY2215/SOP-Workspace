@@ -27,6 +27,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import {
+  EmptyStateGuide,
+  MagneticButton,
+  ProgressActionButton,
+} from "@/components/ui/interaction-kit";
 import { ROLE_META } from "@/lib/auth/permissions";
 import type { TracksPagePayload } from "@/lib/tracks/queries";
 import type { UserRole } from "@/lib/types/database";
@@ -151,28 +156,32 @@ export function TracksClient({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8 px-5 py-8 pb-24 sm:px-8">
+    <div className="animate-mask-reveal mx-auto w-full max-w-5xl space-y-8 px-5 py-8 pb-24 sm:px-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Onboarding Training Tracks
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[60ch] text-sm text-muted-foreground">
             Structured SOP playlists. Each SOP auto-completes once you pass
             its 100% Knowledge Check (or acknowledge it).
           </p>
         </div>
 
         {isManagerOrCeo && (
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>New Track</span>
-          </Button>
+          <MagneticButton disabled={initialData.publishedSops.length === 0}>
+            <ProgressActionButton
+              type="button"
+              variant="default"
+              size="sm"
+              disabled={initialData.publishedSops.length === 0}
+              disabledReason="Publish at least one SOP first before bundling SOPs into a Training Track."
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>New Track</span>
+            </ProgressActionButton>
+          </MagneticButton>
         )}
       </header>
 
@@ -340,10 +349,25 @@ export function TracksClient({
           </h2>
 
           {initialData.managedTracks.length === 0 ? (
-            <div className="rounded-lg bg-surface p-6 text-center text-sm text-muted-foreground ring-1 ring-border/60">
-              Create your first Onboarding Track to group essential SOPs into a
-              role playlist.
-            </div>
+            <EmptyStateGuide
+              icon={<GraduationCap className="h-5 w-5" aria-hidden="true" />}
+              title="No training tracks built yet"
+              description="Group key SOPs into ordered onboarding playlists and assign them by role (Worker, Manager) or teammate."
+              tips={[
+                "Teammates complete each SOP by passing its 100% quiz or marking it Read & Understood.",
+                initialData.publishedSops.length > 0
+                  ? "Click New Track to bundle SOPs and track team completion."
+                  : "Publish an SOP first so it can be added to a Training Track.",
+              ]}
+              action={
+                initialData.publishedSops.length > 0 ? (
+                  <Button type="button" onClick={() => setCreateOpen(true)}>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>New Track</span>
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="space-y-4">
               {initialData.managedTracks.map((track) => (

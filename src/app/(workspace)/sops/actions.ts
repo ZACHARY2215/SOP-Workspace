@@ -25,6 +25,7 @@ import {
   type GeneratedSopProposal,
 } from "@/lib/sops/ai-generator";
 import { normalizeStepHtml, sanitizeStepHtml } from "@/lib/sops/rich-text";
+import type { VisualBlueprintId } from "@/lib/sops/platform-blueprints";
 import {
   createAdminClient,
   isServiceRoleConfigured,
@@ -1131,6 +1132,7 @@ export async function generateAiStepVisualAction(rawPayload: {
   stepDescription?: string;
   visualPrompt: string;
   calloutHint?: string | null;
+  blueprint?: VisualBlueprintId;
 }): Promise<{
   svg?: string;
   calloutBox?: StepCalloutBox | null;
@@ -1154,6 +1156,7 @@ export async function generateAiStepVisualAction(rawPayload: {
       stepDescription: parsed.data.stepDescription,
       visualPrompt: parsed.data.visualPrompt,
       calloutHint: parsed.data.calloutHint,
+      blueprint: parsed.data.blueprint,
     });
     return { svg: result.svg, calloutBox: result.calloutBox };
   } catch (err) {

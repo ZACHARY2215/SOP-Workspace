@@ -22,158 +22,162 @@
   --color-destructive: var(--destructive);
 }
 
-/* Unified Cool Slate-Ink neutral system (hue ~258 deg across both modes) */
+/* Google AI Studio Material 3 Tonal Neutral & Blue Accent System */
 :root {
   color-scheme: light dark;
 
-  --background: #F6F7FA;
+  --motion-frequent: 110ms;
+  --motion-standard: 180ms;
+  --motion-deliberate: 280ms;
+
+  --background: #F8F9FA;
   --surface: #FFFFFF;
-  --surface-elevated: #EEF0F6;
-  --surface-hover: #E5E8F0;
-  --border: rgba(24, 34, 68, 0.09);
-  --border-strong: rgba(24, 34, 68, 0.16);
-  --foreground: #10131C;
-  --foreground-body: #2E3446;
-  --muted-foreground: #596279;
-  --primary: #10131C;
-  --primary-foreground: #F6F7FA;
-  --primary-hover: #1E2436;
-  --accent-indigo: #4F46E5;
-  --ring: #4F46E5;
+  --surface-elevated: #F0F4F9;
+  --surface-hover: #E4EBF5;
+  --border: rgba(31, 31, 31, 0.10);
+  --border-strong: rgba(31, 31, 31, 0.18);
+  --foreground: #1F1F1F;
+  --foreground-body: #3C4043;
+  --muted-foreground: #5F6368;
+  --primary: #0B57D0;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #0842A0;
+  --accent-indigo: #0B57D0;
+  --ring: #0B57D0;
 
-  --shadow-color-soft: rgba(24, 34, 68, 0.06);
-  --shadow-color-strong: rgba(24, 34, 68, 0.14);
-  --shadow-accent-color: rgba(79, 70, 229, 0.20);
+  --shadow-color-soft: rgba(15, 23, 42, 0.06);
+  --shadow-color-strong: rgba(15, 23, 42, 0.14);
+  --shadow-accent-color: rgba(11, 87, 208, 0.22);
 
-  --destructive: #DC2626;
-  --destructive-bg: rgba(220, 38, 38, 0.08);
-  --destructive-bg-hover: rgba(220, 38, 38, 0.14);
-  --destructive-text: #B91C1C;
-  --destructive-border: rgba(220, 38, 38, 0.26);
+  --destructive: #D93025;
+  --destructive-bg: rgba(217, 48, 37, 0.09);
+  --destructive-bg-hover: rgba(217, 48, 37, 0.16);
+  --destructive-text: #B3261E;
+  --destructive-border: rgba(217, 48, 37, 0.28);
   --draft-bg: rgba(217, 119, 6, 0.11);
   --draft-text: #92400E;
   --draft-border: rgba(217, 119, 6, 0.26);
-  --indigo-badge-bg: rgba(79, 70, 229, 0.10);
-  --indigo-badge-text: #4338CA;
-  --indigo-badge-border: rgba(79, 70, 229, 0.22);
-  --emerald-badge-bg: rgba(5, 150, 105, 0.10);
-  --emerald-badge-text: #047857;
-  --emerald-badge-border: rgba(5, 150, 105, 0.22);
+  --indigo-badge-bg: #D3E3FD;
+  --indigo-badge-text: #041E49;
+  --indigo-badge-border: rgba(11, 87, 208, 0.24);
+  --emerald-badge-bg: rgba(19, 115, 51, 0.10);
+  --emerald-badge-text: #137333;
+  --emerald-badge-border: rgba(19, 115, 51, 0.24);
 
   /* Rich text semantic colors (Light) */
-  --rt-text-indigo: #4338CA;
-  --rt-text-emerald: #047857;
-  --rt-text-amber: #B45309;
-  --rt-text-rose: #BE123C;
-  --rt-text-muted: #596279;
+  --rt-text-indigo: #0B57D0;
+  --rt-text-emerald: #137333;
+  --rt-text-amber: #B06000;
+  --rt-text-rose: #B3261E;
+  --rt-text-muted: #5F6368;
 
   --rt-hl-amber: rgba(245, 158, 11, 0.24);
-  --rt-hl-indigo: rgba(79, 70, 229, 0.15);
-  --rt-hl-emerald: rgba(16, 185, 129, 0.20);
-  --rt-hl-rose: rgba(244, 63, 94, 0.17);
+  --rt-hl-indigo: rgba(11, 87, 208, 0.14);
+  --rt-hl-emerald: rgba(19, 115, 51, 0.18);
+  --rt-hl-rose: rgba(217, 48, 37, 0.16);
 
-  --scrollbar-track: #F6F7FA;
-  --scrollbar-thumb: #CBD0DE;
+  --scrollbar-track: #F8F9FA;
+  --scrollbar-thumb: #C4C7C5;
 
   @media (prefers-color-scheme: dark) {
-    --background: #0D0E12;
-    --surface: #13151B;
-    --surface-elevated: #1A1D26;
-    --surface-hover: #222633;
-    --border: rgba(148, 163, 210, 0.11);
-    --border-strong: rgba(148, 163, 210, 0.20);
-    --foreground: #F2F4F8;
-    --foreground-body: #CDD3E0;
-    --muted-foreground: #8D96AB;
-    --primary: #F2F4F8;
-    --primary-foreground: #0D0E12;
-    --primary-hover: #FFFFFF;
-    --accent-indigo: #6C72FF;
-    --ring: #6C72FF;
+    --background: #131314;
+    --surface: #1B1B1D;
+    --surface-elevated: #1E1F20;
+    --surface-hover: #282A2C;
+    --border: rgba(227, 227, 227, 0.11);
+    --border-strong: rgba(227, 227, 227, 0.22);
+    --foreground: #E3E3E3;
+    --foreground-body: #C4C7C5;
+    --muted-foreground: #9AA0A6;
+    --primary: #A8C7FA;
+    --primary-foreground: #062E6F;
+    --primary-hover: #C2D8FC;
+    --accent-indigo: #A8C7FA;
+    --ring: #A8C7FA;
 
-    --shadow-color-soft: rgba(4, 6, 14, 0.42);
-    --shadow-color-strong: rgba(2, 4, 10, 0.72);
-    --shadow-accent-color: rgba(108, 114, 255, 0.26);
+    --shadow-color-soft: rgba(0, 0, 0, 0.42);
+    --shadow-color-strong: rgba(0, 0, 0, 0.72);
+    --shadow-accent-color: rgba(168, 199, 250, 0.24);
 
-    --destructive: #EF4444;
-    --destructive-bg: rgba(239, 68, 68, 0.14);
-    --destructive-bg-hover: rgba(239, 68, 68, 0.22);
-    --destructive-text: #FCA5A5;
-    --destructive-border: rgba(239, 68, 68, 0.30);
-    --draft-bg: rgba(245, 158, 11, 0.12);
-    --draft-text: #FCD34D;
-    --draft-border: rgba(245, 158, 11, 0.26);
-    --indigo-badge-bg: rgba(108, 114, 255, 0.15);
-    --indigo-badge-text: #B4BCFF;
-    --indigo-badge-border: rgba(108, 114, 255, 0.28);
-    --emerald-badge-bg: rgba(16, 185, 129, 0.13);
-    --emerald-badge-text: #6EE7B7;
-    --emerald-badge-border: rgba(16, 185, 129, 0.26);
+    --destructive: #F28B82;
+    --destructive-bg: rgba(242, 139, 130, 0.14);
+    --destructive-bg-hover: rgba(242, 139, 130, 0.22);
+    --destructive-text: #F28B82;
+    --destructive-border: rgba(242, 139, 130, 0.30);
+    --draft-bg: rgba(253, 214, 99, 0.13);
+    --draft-text: #FDD663;
+    --draft-border: rgba(253, 214, 99, 0.28);
+    --indigo-badge-bg: rgba(168, 199, 250, 0.14);
+    --indigo-badge-text: #A8C7FA;
+    --indigo-badge-border: rgba(168, 199, 250, 0.30);
+    --emerald-badge-bg: rgba(129, 201, 149, 0.14);
+    --emerald-badge-text: #81C995;
+    --emerald-badge-border: rgba(129, 201, 149, 0.28);
 
     /* Rich text semantic colors (Dark) */
-    --rt-text-indigo: #A5ACFF;
-    --rt-text-emerald: #6EE7B7;
-    --rt-text-amber: #FCD34D;
-    --rt-text-rose: #FDA4AF;
-    --rt-text-muted: #8D96AB;
+    --rt-text-indigo: #A8C7FA;
+    --rt-text-emerald: #81C995;
+    --rt-text-amber: #FDD663;
+    --rt-text-rose: #F28B82;
+    --rt-text-muted: #9AA0A6;
 
-    --rt-hl-amber: rgba(245, 158, 11, 0.24);
-    --rt-hl-indigo: rgba(108, 114, 255, 0.26);
-    --rt-hl-emerald: rgba(16, 185, 129, 0.22);
-    --rt-hl-rose: rgba(244, 63, 94, 0.24);
+    --rt-hl-amber: rgba(253, 214, 99, 0.22);
+    --rt-hl-indigo: rgba(168, 199, 250, 0.22);
+    --rt-hl-emerald: rgba(129, 201, 149, 0.20);
+    --rt-hl-rose: rgba(242, 139, 130, 0.22);
 
-    --scrollbar-track: #0D0E12;
-    --scrollbar-thumb: #2D3242;
+    --scrollbar-track: #131314;
+    --scrollbar-thumb: #333537;
   }
 
   @supports (color: light-dark(white, black)) {
-    --background: light-dark(#F6F7FA, #0D0E12);
-    --surface: light-dark(#FFFFFF, #13151B);
-    --surface-elevated: light-dark(#EEF0F6, #1A1D26);
-    --surface-hover: light-dark(#E5E8F0, #222633);
-    --border: light-dark(rgba(24, 34, 68, 0.09), rgba(148, 163, 210, 0.11));
-    --border-strong: light-dark(rgba(24, 34, 68, 0.16), rgba(148, 163, 210, 0.20));
-    --foreground: light-dark(#10131C, #F2F4F8);
-    --foreground-body: light-dark(#2E3446, #CDD3E0);
-    --muted-foreground: light-dark(#596279, #8D96AB);
-    --primary: light-dark(#10131C, #F2F4F8);
-    --primary-foreground: light-dark(#F6F7FA, #0D0E12);
-    --primary-hover: light-dark(#1E2436, #FFFFFF);
-    --accent-indigo: light-dark(#4F46E5, #6C72FF);
-    --ring: light-dark(#4F46E5, #6C72FF);
+    --background: light-dark(#F8F9FA, #131314);
+    --surface: light-dark(#FFFFFF, #1B1B1D);
+    --surface-elevated: light-dark(#F0F4F9, #1E1F20);
+    --surface-hover: light-dark(#E4EBF5, #282A2C);
+    --border: light-dark(rgba(31, 31, 31, 0.10), rgba(227, 227, 227, 0.11));
+    --border-strong: light-dark(rgba(31, 31, 31, 0.18), rgba(227, 227, 227, 0.22));
+    --foreground: light-dark(#1F1F1F, #E3E3E3);
+    --foreground-body: light-dark(#3C4043, #C4C7C5);
+    --muted-foreground: light-dark(#5F6368, #9AA0A6);
+    --primary: light-dark(#0B57D0, #A8C7FA);
+    --primary-foreground: light-dark(#FFFFFF, #062E6F);
+    --primary-hover: light-dark(#0842A0, #C2D8FC);
+    --accent-indigo: light-dark(#0B57D0, #A8C7FA);
+    --ring: light-dark(#0B57D0, #A8C7FA);
 
-    --shadow-color-soft: light-dark(rgba(24, 34, 68, 0.06), rgba(4, 6, 14, 0.42));
-    --shadow-color-strong: light-dark(rgba(24, 34, 68, 0.14), rgba(2, 4, 10, 0.72));
-    --shadow-accent-color: light-dark(rgba(79, 70, 229, 0.20), rgba(108, 114, 255, 0.26));
+    --shadow-color-soft: light-dark(rgba(15, 23, 42, 0.06), rgba(0, 0, 0, 0.42));
+    --shadow-color-strong: light-dark(rgba(15, 23, 42, 0.14), rgba(0, 0, 0, 0.72));
+    --shadow-accent-color: light-dark(rgba(11, 87, 208, 0.22), rgba(168, 199, 250, 0.24));
 
-    --destructive: light-dark(#DC2626, #EF4444);
-    --destructive-bg: light-dark(rgba(220, 38, 38, 0.08), rgba(239, 68, 68, 0.14));
-    --destructive-bg-hover: light-dark(rgba(220, 38, 38, 0.14), rgba(239, 68, 68, 0.22));
-    --destructive-text: light-dark(#B91C1C, #FCA5A5);
-    --destructive-border: light-dark(rgba(220, 38, 38, 0.26), rgba(239, 68, 68, 0.30));
-    --draft-bg: light-dark(rgba(217, 119, 6, 0.11), rgba(245, 158, 11, 0.12));
-    --draft-text: light-dark(#92400E, #FCD34D);
-    --draft-border: light-dark(rgba(217, 119, 6, 0.26), rgba(245, 158, 11, 0.26));
-    --indigo-badge-bg: light-dark(rgba(79, 70, 229, 0.10), rgba(108, 114, 255, 0.15));
-    --indigo-badge-text: light-dark(#4338CA, #B4BCFF);
-    --indigo-badge-border: light-dark(rgba(79, 70, 229, 0.22), rgba(108, 114, 255, 0.28));
-    --emerald-badge-bg: light-dark(rgba(5, 150, 105, 0.10), rgba(16, 185, 129, 0.13));
-    --emerald-badge-text: light-dark(#047857, #6EE7B7);
-    --emerald-badge-border: light-dark(rgba(5, 150, 105, 0.22), rgba(16, 185, 129, 0.26));
+    --destructive: light-dark(#D93025, #F28B82);
+    --destructive-bg: light-dark(rgba(217, 48, 37, 0.09), rgba(242, 139, 130, 0.14));
+    --destructive-bg-hover: light-dark(rgba(217, 48, 37, 0.16), rgba(242, 139, 130, 0.22));
+    --destructive-text: light-dark(#B3261E, #F28B82);
+    --destructive-border: light-dark(rgba(217, 48, 37, 0.28), rgba(242, 139, 130, 0.30));
+    --draft-bg: light-dark(rgba(217, 119, 6, 0.11), rgba(253, 214, 99, 0.13));
+    --draft-text: light-dark(#92400E, #FDD663);
+    --draft-border: light-dark(rgba(217, 119, 6, 0.26), rgba(253, 214, 99, 0.28));
+    --indigo-badge-bg: light-dark(#D3E3FD, rgba(168, 199, 250, 0.14));
+    --indigo-badge-text: light-dark(#041E49, #A8C7FA);
+    --indigo-badge-border: light-dark(rgba(11, 87, 208, 0.24), rgba(168, 199, 250, 0.30));
+    --emerald-badge-bg: light-dark(rgba(19, 115, 51, 0.10), rgba(129, 201, 149, 0.14));
+    --emerald-badge-text: light-dark(#137333, #81C995);
+    --emerald-badge-border: light-dark(rgba(19, 115, 51, 0.24), rgba(129, 201, 149, 0.28));
 
-    --rt-text-indigo: light-dark(#4338CA, #A5ACFF);
-    --rt-text-emerald: light-dark(#047857, #6EE7B7);
-    --rt-text-amber: light-dark(#B45309, #FCD34D);
-    --rt-text-rose: light-dark(#BE123C, #FDA4AF);
-    --rt-text-muted: light-dark(#596279, #8D96AB);
+    --rt-text-indigo: light-dark(#0B57D0, #A8C7FA);
+    --rt-text-emerald: light-dark(#137333, #81C995);
+    --rt-text-amber: light-dark(#B06000, #FDD663);
+    --rt-text-rose: light-dark(#B3261E, #F28B82);
+    --rt-text-muted: light-dark(#5F6368, #9AA0A6);
 
-    --rt-hl-amber: light-dark(rgba(245, 158, 11, 0.24), rgba(245, 158, 11, 0.24));
-    --rt-hl-indigo: light-dark(rgba(79, 70, 229, 0.15), rgba(108, 114, 255, 0.26));
-    --rt-hl-emerald: light-dark(rgba(16, 185, 129, 0.20), rgba(16, 185, 129, 0.22));
-    --rt-hl-rose: light-dark(rgba(244, 63, 94, 0.17), rgba(244, 63, 94, 0.24));
+    --rt-hl-amber: light-dark(rgba(245, 158, 11, 0.24), rgba(253, 214, 99, 0.22));
+    --rt-hl-indigo: light-dark(rgba(11, 87, 208, 0.14), rgba(168, 199, 250, 0.22));
+    --rt-hl-emerald: light-dark(rgba(19, 115, 51, 0.18), rgba(129, 201, 149, 0.20));
+    --rt-hl-rose: light-dark(rgba(217, 48, 37, 0.16), rgba(242, 139, 130, 0.22));
 
-    --scrollbar-track: light-dark(#F6F7FA, #0D0E12);
-    --scrollbar-thumb: light-dark(#CBD0DE, #2D3242);
+    --scrollbar-track: light-dark(#F8F9FA, #131314);
+    --scrollbar-thumb: light-dark(#C4C7C5, #333537);
   }
 
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -265,7 +269,7 @@ samp,
 }
 
 ::selection {
-  background-color: rgba(108, 114, 255, 0.25);
+  background-color: color-mix(in srgb, var(--accent-indigo) 26%, transparent);
   color: var(--foreground);
 }
 
@@ -275,11 +279,11 @@ input:autofill:focus,
 textarea:autofill,
 select:autofill {
   box-shadow:
-    inset 0 0 0 2px rgba(108, 114, 255, 0.45),
+    inset 0 0 0 2px color-mix(in srgb, var(--accent-indigo) 45%, transparent),
     inset 0 0 0 100vmax var(--surface-elevated);
   -webkit-text-fill-color: var(--foreground);
   caret-color: var(--accent-indigo);
-  border-color: rgba(108, 114, 255, 0.65);
+  border-color: color-mix(in srgb, var(--accent-indigo) 65%, transparent);
 }
 
 input:autofill:focus-visible,
@@ -359,11 +363,126 @@ select:autofill:focus-visible {
   animation: check-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+@keyframes success-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--emerald-badge-text) 42%, transparent);
+    transform: scale(1);
+  }
+  45% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--emerald-badge-text) 0%, transparent);
+    transform: scale(1.015);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+
+.animate-success-pulse {
+  animation: success-pulse 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes icon-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+.animate-icon-blur-in {
+  animation: icon-blur-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes mask-reveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 6% 0 round 8px);
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 0px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-mask-reveal {
+  animation: mask-reveal var(--motion-standard) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.origin-menu-tr {
+  transform-origin: top right;
+  animation: popover-in var(--motion-frequent) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.origin-menu-tl {
+  transform-origin: top left;
+  animation: popover-in var(--motion-frequent) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.origin-menu-br {
+  transform-origin: bottom right;
+  animation: popover-in var(--motion-frequent) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.origin-menu-bl {
+  transform-origin: bottom left;
+  animation: popover-in var(--motion-frequent) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Horizontal scrollable rails with touch rubberband and edge mask fade */
+.scroll-mask-x {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+}
+
+.scroll-mask-x::-webkit-scrollbar {
+  display: none;
+}
+
+/* Gentle focus staging for multi-card builders */
+.stage-focus-stack:has([data-stage-focused="true"]) [data-stage-item]:not([data-stage-focused="true"]) {
+  opacity: 0.84;
+  transition: opacity var(--motion-standard) ease-out;
+}
+
+/* Toggle knob squash-and-stretch physics */
+.toggle-knob {
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    background-color var(--motion-standard) ease-out;
+}
+
+[data-toggle-root]:active .toggle-knob {
+  transform: scaleX(1.26) scaleY(0.92);
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }
 
-/* Compositor-safe dark scrim without expensive backdrop-blur */
+/* Compositor-safe dark scrim without expensive blur filters */
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
@@ -399,8 +518,9 @@ dialog::backdrop {
   isolation: isolate;
 }
 
-/* Rich text SOP content & TipTap editor prose */
+/* Rich text SOP content & TipTap editor prose (comfortable 65ch line measure) */
 .sop-prose {
+  max-width: 65ch;
   overflow-wrap: anywhere;
 }
 

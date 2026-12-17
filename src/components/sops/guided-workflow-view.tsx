@@ -15,6 +15,8 @@ import {
 import { RichTextContent } from "@/components/sops/rich-text-content";
 import { SopQuizSection } from "@/components/sops/sop-quiz-section";
 import { Button } from "@/components/ui/button";
+import { MorphIcon } from "@/components/ui/interaction-kit";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { QuizSubmissionResult } from "@/app/(workspace)/sops/actions";
 import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
 import type { UserRole } from "@/lib/types/database";
@@ -54,6 +56,8 @@ export function GuidedWorkflowView({
   const hasQuiz = sop.quizQuestions.length > 0;
   const totalStages = sop.steps.length + (hasQuiz ? 1 : 0);
   const [stageIndex, setStageIndex] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [pulseComplete, setPulseComplete] = useState(false);
 
   const isQuizStage = hasQuiz && stageIndex === sop.steps.length;
   const activeStep = !isQuizStage ? sop.steps[stageIndex] : null;
@@ -75,7 +79,7 @@ export function GuidedWorkflowView({
       {/* Guided Stage Stepper Pill Bar */}
       <nav
         aria-label="Guided workflow steps"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1"
+        className="scroll-mask-x flex items-center gap-1.5 overflow-x-auto pb-1"
       >
         {sop.steps.map((step, idx) => {
           const done = completedIds.includes(step.id);
@@ -84,18 +88,23 @@ export function GuidedWorkflowView({
             <button
               key={step.id}
               type="button"
+              aria-current={current ? "step" : undefined}
               onClick={() => setStageIndex(idx)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                "inline-flex min-h-[36px] shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                 current
-                  ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                  ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-2 ring-accent-indigo font-semibold shadow-[0_1px_2px_var(--shadow-color-soft)]"
                   : done
-                    ? "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)]"
-                    : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+                    ? "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)] ring-1 ring-inset ring-[var(--emerald-badge-border)]"
+                    : "bg-surface text-muted-foreground ring-1 ring-inset ring-border/70 hover:bg-surface-elevated hover:text-foreground"
               )}
             >
               <span className="font-mono text-[11px] font-semibold">
-                {done && !current ? "✓" : idx + 1}
+                {done || current ? (
+                  <Check className="h-3 w-3 inline" aria-hidden="true" />
+                ) : (
+                  idx + 1
+                )}
               </span>
               <span className="max-w-[140px] truncate">{step.title}</span>
             </button>
@@ -166,12 +175,25 @@ export function GuidedWorkflowView({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => onCopyStepLink(stepNum)}
+                onClick={() => {
+                  onCopyStepLink(stepNum);
+                  setCopiedLink(true);
+                  window.setTimeout(() => setCopiedLink(false), 1500);
+                }}
                 title={`Copy link to Step ${stepNum}`}
                 aria-label={`Copy link to Step ${stepNum}`}
-                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
-                <Link2 className="h-4 w-4" aria-hidden="true" />
+                <MorphIcon stateKey={copiedLink ? "copied" : "link"}>
+                  {copiedLink ? (
+                    <Check
+                      className="h-4 w-4 text-[var(--emerald-badge-text)]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </MorphIcon>
               </button>
               <button
                 type="button"
@@ -257,20 +279,33 @@ export function GuidedWorkflowView({
           {/* Bottom Guided Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-5">
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={stageIndex === 0}
-                onClick={() => setStageIndex((prev) => Math.max(0, prev - 1))}
+              <Tooltip
+                content={stageIndex === 0 ? "Already on the first step" : "Go back one step"}
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Previous</span>
-              </Button>
+                <span className="inline-flex">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={stageIndex === 0}
+                    onClick={() => setStageIndex((prev) => Math.max(0, prev - 1))}
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Previous</span>
+                  </Button>
+                </span>
+              </Tooltip>
 
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => onToggleStepComplete(activeStep.id)}
+                className={cn(pulseComplete && "animate-success-pulse")}
+                onClick={() => {
+                  onToggleStepComplete(activeStep.id);
+                  if (!isCompleted) {
+                    setPulseComplete(true);
+                    window.setTimeout(() => setPulseComplete(false), 580);
+                  }
+                }}
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 <span>{isCompleted ? "Completed" : "Mark complete"}</span>

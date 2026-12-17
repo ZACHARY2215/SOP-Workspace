@@ -22,9 +22,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import {
+  EmptyStateGuide,
+  MagneticButton,
+  ProgressActionButton,
+  SlidingPillTabs,
+} from "@/components/ui/interaction-kit";
 import { formatRelativeDate } from "@/lib/auth/permissions";
 import type { RunsListPayload } from "@/lib/runs/queries";
-import { cn } from "@/lib/utils";
 
 interface RunsClientProps {
   initialData: RunsListPayload;
@@ -99,71 +104,71 @@ export function RunsClient({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-5 py-8 pb-24 sm:px-8">
+    <div className="animate-mask-reveal mx-auto w-full max-w-5xl space-y-6 px-5 py-8 pb-24 sm:px-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             SOP Execution Runs
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[60ch] text-sm text-muted-foreground">
             Start a tracked run for recurring work (per client, shift, or
             deployment) with step notes and completion sign-off.
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          disabled={initialData.publishedSops.length === 0}
-          onClick={() => setStartOpen(true)}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Start New Run</span>
-        </Button>
+        <MagneticButton disabled={initialData.publishedSops.length === 0}>
+          <ProgressActionButton
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={initialData.publishedSops.length === 0}
+            disabledReason="Publish at least one SOP first before starting a tracked run."
+            onClick={() => setStartOpen(true)}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Start New Run</span>
+          </ProgressActionButton>
+        </MagneticButton>
       </header>
 
       {/* Filter Pills */}
-      <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { id: "all", label: isManagerOrCeo ? "All Team Runs" : "All Runs" },
-            ...(isManagerOrCeo ? [{ id: "mine", label: "Started by Me" }] : []),
-            { id: "in_progress", label: "In Progress" },
-            { id: "completed", label: "Completed" },
-          ] as { id: RunFilter; label: string }[]
-        ).map((pill) => (
-          <button
-            key={pill.id}
-            type="button"
-            onClick={() => setFilter(pill.id)}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer whitespace-nowrap",
-              filter === pill.id
-                ? "bg-primary text-primary-foreground"
-                : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground ring-1 ring-border/70"
-            )}
-          >
-            {pill.label}
-          </button>
-        ))}
-      </div>
+      <SlidingPillTabs
+        ariaLabel="Filter runs"
+        scrollable
+        size="sm"
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { id: "all", label: isManagerOrCeo ? "All Team Runs" : "All Runs" },
+          ...(isManagerOrCeo
+            ? [{ id: "mine" as const, label: "Started by Me" }]
+            : []),
+          { id: "in_progress", label: "In Progress" },
+          { id: "completed", label: "Completed" },
+        ]}
+      />
 
       {/* Runs List */}
       {filteredRuns.length === 0 ? (
-        <div className="rounded-lg bg-surface p-8 text-center ring-1 ring-border/60 space-y-3">
-          <ClipboardCheck
-            className="mx-auto h-7 w-7 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <p className="text-sm font-medium text-foreground">
-            No matching SOP runs yet
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Click &ldquo;Start New Run&rdquo; above or launch a run directly from
-            any SOP page.
-          </p>
-        </div>
+        <EmptyStateGuide
+          icon={<ClipboardCheck className="h-5 w-5" aria-hidden="true" />}
+          title="No matching SOP runs yet"
+          description="Live Runs turn any published SOP into a trackable checklist with per-step notes and timestamped sign-off."
+          tips={[
+            "Launch a run for each client onboarding, weekly audit, or shift handoff.",
+            initialData.publishedSops.length > 0
+              ? "Click Start New Run below, or press Start Run inside any SOP."
+              : "Publish an SOP from the Dashboard first to unlock tracked runs.",
+          ]}
+          action={
+            initialData.publishedSops.length > 0 ? (
+              <Button type="button" onClick={() => setStartOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Start New Run</span>
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="space-y-3">
           {filteredRuns.map((run) => {

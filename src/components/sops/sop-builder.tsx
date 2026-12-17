@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  CheckCircle2,
   FolderPlus,
   HelpCircle,
-  Loader2,
   Plus,
   Sparkles,
   Wand2,
@@ -32,10 +32,17 @@ import {
 } from "@/components/sops/step-builder-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  MagneticButton,
+  ProgressActionButton,
+  SquashSwitch,
+} from "@/components/ui/interaction-kit";
+import { Label } from "@/components/ui/label";
 import { Tooltip } from "@/components/ui/tooltip";
 import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
 import { useErrorShake } from "@/lib/hooks/use-shake";
 import type { GeneratedSopProposal } from "@/lib/sops/ai-generator";
+import type { VisualBlueprintId } from "@/lib/sops/platform-blueprints";
 import {
   normalizeSopScreenshot,
   svgMarkupToWebpFile,
@@ -136,6 +143,13 @@ export function SopBuilder({
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [templateBannerDismissed, setTemplateBannerDismissed] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [publishOnSave, setPublishOnSave] = useState<boolean>(
+    canPublish ? (initialSop ? initialSop.status === "published" : true) : false
+  );
+  const [saveSucceeded, setSaveSucceeded] = useState(false);
+  const [focusedStepId, setFocusedStepId] = useState<string | null>(
+    () => initialSop?.steps[0]?.id ?? null
+  );
   const [tourStep, setTourStep] = useState<number | null>(null);
   const { formatShortcut } = usePlatformShortcut();
   const { isShaking: isHeaderShaking, triggerShake: triggerHeaderShake } =
@@ -415,7 +429,8 @@ export function SopBuilder({
 
   const handleGenerateVisual = async (
     stepId: string,
-    visualPrompt: string
+    visualPrompt: string,
+    blueprint: VisualBlueprintId = "auto"
   ) => {
     const targetStep = stepsRef.current.find((s) => s.id === stepId);
     if (!targetStep) return;
@@ -430,6 +445,7 @@ export function SopBuilder({
           targetStep.suggestedCalloutLabel?.trim() ||
           targetStep.imageHint?.trim() ||
           null,
+        blueprint,
       });
 
       if (response.error || !response.svg) {
@@ -608,16 +624,20 @@ export function SopBuilder({
         const nextErrors: ValidationErrors = { stepErrors: {} };
         for (const issue of preValidation.error.issues) {
           if (issue.path[0] === "title" && !nextErrors.title) {
-            nextErrors.title = issue.message;
+            nextErrors.title =
+              "Add a clear title (at least 3 characters) so teammates can find this SOP.";
           } else if (issue.path[0] === "categoryId" && !nextErrors.categoryId) {
-            nextErrors.categoryId = issue.message;
+            nextErrors.categoryId =
+              "Pick a category from the dropdown, or click the + Folder button to create one.";
           } else if (
             issue.path[0] === "steps" &&
             typeof issue.path[1] === "number"
           ) {
-            const step = steps[issue.path[1]];
+            const stepIndex = issue.path[1];
+            const step = steps[stepIndex];
             if (step && !nextErrors.stepErrors[step.id]) {
-              nextErrors.stepErrors[step.id] = issue.message;
+              nextErrors.stepErrors[step.id] =
+                `Add a short action title for Step ${stepIndex + 1} (for example, "Open Settings"), or remove this unused step.`;
             }
           }
         }
@@ -625,8 +645,10 @@ export function SopBuilder({
         setValidationErrors(nextErrors);
         triggerHeaderShake();
         const firstMessage =
-          preValidation.error.issues[0]?.message ??
-          "Complete the required fields before saving.";
+          nextErrors.title ??
+          nextErrors.categoryId ??
+          Object.values(nextErrors.stepErrors)[0] ??
+          "Complete the highlighted required fields before saving.";
         toast.error(firstMessage);
 
         if (nextErrors.title) {
@@ -738,6 +760,7 @@ export function SopBuilder({
         }
 
         setIsDirty(false);
+        setSaveSucceeded(true);
         toast.success(
           !canPublish
             ? "Draft submitted for Manager review"
@@ -857,21 +880,56 @@ export function SopBuilder({
     setValidationErrors({ stepErrors: {} });
   };
 
+  const readiness = useMemo(() => {
+    const checks = [
+      { id: "title", label: "Title", done: title.trim().length >= 3 },
+      { id: "category", label: "Category", done: Boolean(categoryId) },
+      {
+        id: "steps",
+        label: "Step titles",
+        done: steps.length > 0 && steps.every((s) => s.title.trim().length > 0),
+      },
+      {
+        id: "visuals",
+        label: "Visual",
+        done: steps.some((s) => Boolean(s.previewUrl || s.imagePath)),
+      },
+    ];
+    const doneCount = checks.filter((c) => c.done).length;
+    return { checks, doneCount, pct: Math.round((doneCount / checks.length) * 100) };
+  }, [categoryId, steps, title]);
+
+  const primarySaveStatus: SopStatus = canPublish
+    ? publishOnSave
+      ? "published"
+      : "draft"
+    : "draft";
+  const primarySaveLabel = !canPublish
+    ? "Submit Draft for Review"
+    : !publishOnSave
+      ? "Save Draft"
+      : isEdit && initialSop?.status === "published"
+        ? "Save Changes"
+        : "Publish SOP";
+
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="animate-mask-reveal flex min-h-full flex-col">
       {/* Sticky Top Bar (compositor-safe solid background) */}
       <div className="sticky top-14 z-20 border-b border-border bg-background px-4 py-3.5 sm:px-8 md:top-0">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div
             className={cn(
-              "relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center",
+              "relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-end",
               isHeaderShaking && "animate-field-shake"
             )}
           >
-            <div className="min-w-0 flex-1">
-              <label htmlFor="sop-title-input" className="sr-only">
-                SOP Title
-              </label>
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label
+                htmlFor="sop-title-input"
+                className="text-[11px] font-medium text-muted-foreground"
+              >
+                SOP Title <span className="text-accent-indigo">*</span>
+              </Label>
               <Input
                 ref={titleInputRef}
                 id="sop-title-input"
@@ -888,63 +946,68 @@ export function SopBuilder({
                     }));
                   }
                 }}
-                placeholder="Untitled SOP (e.g., Client Onboarding Checklist)"
+                placeholder="e.g., Client Onboarding Checklist"
                 aria-invalid={validationErrors.title ? "true" : "false"}
                 className="font-medium"
               />
             </div>
 
             {/* Required Category Selector + Inline Create Category Trigger */}
-            <div className="flex shrink-0 items-center gap-2">
-              <label htmlFor="sop-category-select" className="sr-only">
-                Required category
-              </label>
-              <select
-                ref={categorySelectRef}
-                id="sop-category-select"
-                value={categoryId}
-                disabled={isSaving}
-                onChange={(event) => {
-                  setIsDirty(true);
-                  setCategoryId(event.target.value);
-                  if (validationErrors.categoryId) {
-                    setValidationErrors((prev) => ({
-                      ...prev,
-                      categoryId: undefined,
-                    }));
-                  }
-                }}
-                aria-invalid={validationErrors.categoryId ? "true" : "false"}
-                className={cn(
-                  "h-9 min-w-[190px] max-w-[240px] rounded-md bg-surface-elevated px-3 text-sm text-foreground ring-1 ring-inset transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
-                  validationErrors.categoryId
-                    ? "ring-red-500/80"
-                    : "ring-border"
-                )}
+            <div className="shrink-0 space-y-1">
+              <Label
+                htmlFor="sop-category-select"
+                className="text-[11px] font-medium text-muted-foreground"
               >
-                <option value="">Select category *</option>
-                {availableCategories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
+                Category <span className="text-accent-indigo">*</span>
+              </Label>
+              <div className="flex items-center gap-2">
+                <select
+                  ref={categorySelectRef}
+                  id="sop-category-select"
+                  value={categoryId}
+                  disabled={isSaving}
+                  onChange={(event) => {
+                    setIsDirty(true);
+                    setCategoryId(event.target.value);
+                    if (validationErrors.categoryId) {
+                      setValidationErrors((prev) => ({
+                        ...prev,
+                        categoryId: undefined,
+                      }));
+                    }
+                  }}
+                  aria-invalid={validationErrors.categoryId ? "true" : "false"}
+                  className={cn(
+                    "h-9 min-w-[180px] max-w-[230px] rounded-md bg-surface-elevated px-3 text-sm text-foreground ring-1 ring-inset transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+                    validationErrors.categoryId
+                      ? "ring-red-500/80"
+                      : "ring-border"
+                  )}
+                >
+                  <option value="">Select category *</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
 
-              <Tooltip content="Create new category" side="bottom">
-                {canPublish && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon"
-                    disabled={isSaving}
-                    onClick={() => setCategoryDialogOpen(true)}
-                    aria-label="Create new category"
-                    className="h-9 w-9"
-                  >
-                    <FolderPlus className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                )}
-              </Tooltip>
+                <Tooltip content="Create new category" side="bottom">
+                  {canPublish && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      disabled={isSaving}
+                      onClick={() => setCategoryDialogOpen(true)}
+                      aria-label="Create new category"
+                      className="h-9 w-9"
+                    >
+                      <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </Tooltip>
+              </div>
             </div>
 
             {tourStep === 1 && (
@@ -961,6 +1024,7 @@ export function SopBuilder({
             )}
           </div>
 
+          {/* Right Action Cluster: Keeps the single Primary Button pinned in the exact same spot */}
           <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-2">
             <Button
               type="button"
@@ -996,6 +1060,17 @@ export function SopBuilder({
               </Button>
             </Tooltip>
 
+            {canPublish && (
+              <div className="rounded-md bg-surface-elevated px-2.5 py-1 ring-1 ring-border/70">
+                <SquashSwitch
+                  checked={publishOnSave}
+                  disabled={isSaving}
+                  onCheckedChange={setPublishOnSave}
+                  label={publishOnSave ? "Publish live" : "Draft only"}
+                />
+              </div>
+            )}
+
             <Link
               href={cancelHref}
               className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -1003,73 +1078,30 @@ export function SopBuilder({
               Cancel
             </Link>
 
-            {canPublish ? (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={isSaving}
-                  onClick={() => handleSave("draft")}
-                >
-                  {savingStatus === "draft" ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span>{saveStage || "Saving..."}</span>
-                    </>
-                  ) : (
-                    "Save Draft"
-                  )}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="default"
-                  disabled={isSaving}
-                  onClick={() => handleSave("published")}
-                >
-                  {savingStatus === "published" ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span>{saveStage || "Publishing..."}</span>
-                    </>
-                  ) : isEdit && initialSop?.status === "published" ? (
-                    "Save Changes"
-                  ) : (
-                    "Publish SOP"
-                  )}
-                </Button>
-              </>
-            ) : (
-              <Button
+            <MagneticButton disabled={isSaving}>
+              <ProgressActionButton
                 type="button"
                 variant="default"
+                isLoading={isSaving}
+                isSuccess={saveSucceeded}
+                progressLabel={saveStage || "Saving..."}
+                successLabel="Saved!"
                 disabled={isSaving}
-                onClick={() => handleSave("draft")}
+                disabledReason={
+                  isSaving
+                    ? "Waiting for image uploads and save to finish."
+                    : undefined
+                }
+                onClick={() => handleSave(primarySaveStatus)}
               >
-                {savingStatus === "draft" ? (
-                  <>
-                    <Loader2
-                      className="h-4 w-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                    <span>{saveStage || "Saving..."}</span>
-                  </>
-                ) : (
-                  "Submit Draft for Review"
-                )}
-              </Button>
-            )}
+                {primarySaveLabel}
+              </ProgressActionButton>
+            </MagneticButton>
 
             {tourStep === 4 && (
               <SopCoachmark
                 title="4. Draft or Publish"
-                description={`Save Draft hides this SOP from workers while you work (or press ${saveShortcutLabel}). Publish SOP makes it live for the team.`}
+                description={`Toggle Draft only while writing (or press ${saveShortcutLabel}), then switch Publish live when ready for your team.`}
                 stepIndex={4}
                 totalSteps={4}
                 arrowSide="top"
@@ -1081,18 +1113,57 @@ export function SopBuilder({
           </div>
         </div>
 
+        {/* Multi-step Readiness Progress Strip */}
+        <div className="mx-auto mt-2.5 flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+            <span className="tabular-nums text-muted-foreground">
+              Readiness {readiness.doneCount}/{readiness.checks.length}
+            </span>
+            {readiness.checks.map((item) => (
+              <span
+                key={item.id}
+                className={cn(
+                  "inline-flex items-center gap-1 whitespace-nowrap",
+                  item.done
+                    ? "text-[var(--emerald-badge-text)]"
+                    : "text-muted-foreground"
+                )}
+              >
+                <CheckCircle2
+                  className={cn(
+                    "h-3 w-3",
+                    item.done ? "opacity-100" : "opacity-40"
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{item.label}</span>
+              </span>
+            ))}
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="h-1 w-full max-w-[180px] overflow-hidden rounded-full bg-surface-elevated"
+          >
+            <div
+              className="h-full rounded-full bg-accent-indigo transition-[width] duration-200 ease-out"
+              style={{ width: `${readiness.pct}%` }}
+            />
+          </div>
+        </div>
+
         {(validationErrors.title || validationErrors.categoryId) && (
           <div className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-4 text-xs font-medium text-[var(--destructive-text)]">
             {validationErrors.title && (
               <span className="inline-flex items-center gap-1.5">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                Required before saving: {validationErrors.title}
+                {validationErrors.title}
               </span>
             )}
             {validationErrors.categoryId && (
               <span className="inline-flex items-center gap-1.5">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                Required before saving: {validationErrors.categoryId}
+                {validationErrors.categoryId}
               </span>
             )}
           </div>
@@ -1101,7 +1172,7 @@ export function SopBuilder({
 
       {/* Centered Step Builder + Sticky Desktop Step Outline */}
       <div className="mx-auto flex w-full max-w-5xl items-start gap-8 px-4 py-8 pb-24 sm:px-6">
-        <div className="min-w-0 flex-1 max-w-3xl space-y-6">
+        <div className="stage-focus-stack min-w-0 flex-1 max-w-3xl space-y-6">
           {showAiWizard && (
             <AiSopWizard
               availableCategories={availableCategories}
@@ -1194,6 +1265,8 @@ export function SopBuilder({
                 geminiConfigured={geminiConfigured}
                 isAutoSpotlighting={autoSpotlightingStepId === step.id}
                 isGeneratingVisual={generatingVisualStepId === step.id}
+                isStageFocused={focusedStepId === step.id}
+                onFocusCard={() => setFocusedStepId(step.id)}
                 showImageCoachmark={tourStep === 2 && index === 0}
                 onCoachmarkNext={advanceTour}
                 onCoachmarkSkip={finishTour}
@@ -1211,8 +1284,8 @@ export function SopBuilder({
                   handleUpdateCalloutBox(step.id, box)
                 }
                 onAutoSpotlight={() => void handleAutoSpotlight(step.id)}
-                onGenerateVisual={(prompt) =>
-                  handleGenerateVisual(step.id, prompt)
+                onGenerateVisual={(prompt, blueprint) =>
+                  handleGenerateVisual(step.id, prompt, blueprint)
                 }
                 onSelectImage={(file) => handleSelectImage(step.id, file)}
                 onRemoveImage={() => handleRemoveImage(step.id)}

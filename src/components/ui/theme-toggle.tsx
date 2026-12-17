@@ -1,6 +1,7 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { MorphIcon } from "@/components/ui/interaction-kit";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -19,13 +20,15 @@ export function ThemeQuickToggle() {
       onClick={() => toggleQuick()}
       aria-label={label}
       title={label}
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
     >
-      {mounted && !isDark ? (
-        <Moon className="h-4 w-4" aria-hidden="true" />
-      ) : (
-        <Sun className="h-4 w-4" aria-hidden="true" />
-      )}
+      <MorphIcon stateKey={mounted && !isDark ? "moon" : "sun"}>
+        {mounted && !isDark ? (
+          <Moon className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Sun className="h-4 w-4" aria-hidden="true" />
+        )}
+      </MorphIcon>
     </button>
   );
 }
@@ -75,12 +78,15 @@ export function ThemeSelector() {
             aria-checked={selected}
             onClick={() => setPreference(opt.value)}
             className={cn(
-              "flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              "flex min-h-[40px] items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
               selected
-                ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
-                : "bg-surface-elevated text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-2 ring-accent-indigo shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                : "bg-surface-elevated text-muted-foreground hover:bg-surface-hover hover:text-foreground ring-1 ring-inset ring-border/70"
             )}
           >
+            {selected && (
+              <Check className="h-3.5 w-3.5 shrink-0 animate-check-pop" aria-hidden="true" />
+            )}
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{opt.label}</span>
             {opt.hint && (

@@ -26,7 +26,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
@@ -40,14 +39,21 @@ import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import {
+  EmptyStateGuide,
+  ExpandableSearchInput,
+  MagneticButton,
+  SlidingPillTabs,
+} from "@/components/ui/interaction-kit";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
+  canAuthorDraftSop,
   canCreateOrEditSop,
   canDeleteSop,
   canEditSopRecord,
   formatRelativeDate,
 } from "@/lib/auth/permissions";
+import { useScrollRestoration } from "@/lib/hooks/use-scroll-restoration";
 import type { SopStatus, UserRole } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
@@ -119,9 +125,19 @@ export function DashboardFeed({
   const [duplicatingSopId, setDuplicatingSopId] = useState<string | null>(null);
   const [togglingSopId, setTogglingSopId] = useState<string | null>(null);
   const [pinningSopId, setPinningSopId] = useState<string | null>(null);
+  const [pulsedSopId, setPulsedSopId] = useState<string | null>(null);
   const [openMenuSopId, setOpenMenuSopId] = useState<string | null>(null);
   const [showNewSopCoachmark, setShowNewSopCoachmark] = useState(false);
   const [isDeleting, startDeleteTransition] = useTransition();
+
+  useScrollRestoration("dashboard-feed");
+
+  const triggerRowPulse = useCallback((sopId: string) => {
+    setPulsedSopId(sopId);
+    window.setTimeout(() => {
+      setPulsedSopId((prev) => (prev === sopId ? null : prev));
+    }, 620);
+  }, []);
 
   useEffect(() => {
     if (!openMenuSopId) return;
@@ -145,6 +161,7 @@ export function DashboardFeed({
   }, [openMenuSopId]);
 
   const canCreateOrEdit = canCreateOrEditSop(userRole);
+  const canAuthor = canAuthorDraftSop(userRole);
 
   const prefetchSop = useCallback(
     (sopId: string) => {
@@ -429,6 +446,7 @@ export function DashboardFeed({
     toast.success(
       nextSaved ? `Bookmarked "${sop.title}"` : `Removed "${sop.title}" bookmark`
     );
+    triggerRowPulse(sop.id);
   };
 
   const handleToggleStatus = async (sop: DashboardSop) => {
@@ -461,6 +479,7 @@ export function DashboardFeed({
         ? `Published "${sop.title}"`
         : `Moved "${sop.title}" to drafts`
     );
+    triggerRowPulse(sop.id);
     router.refresh();
   };
 
@@ -491,6 +510,7 @@ export function DashboardFeed({
     toast.success(
       nextPinned ? `Pinned "${sop.title}"` : `Unpinned "${sop.title}"`
     );
+    triggerRowPulse(sop.id);
     router.refresh();
   };
 
@@ -560,6 +580,7 @@ export function DashboardFeed({
         className={cn(
           "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
           isMenuOpen && "z-20",
+          pulsedSopId === sop.id && "animate-success-pulse ring-1 ring-[var(--emerald-badge-border)]",
           isKeyboardFocused &&
             "bg-surface-elevated ring-2 ring-accent-indigo/75 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-accent-indigo"
         )}
@@ -740,7 +761,7 @@ export function DashboardFeed({
                 <div
                   role="menu"
                   aria-label={`Actions for ${sop.title}`}
-                  className="animate-popover-in absolute right-0 top-full z-30 mt-1.5 min-w-[176px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
+                  className="origin-menu-tr absolute right-0 top-full z-30 mt-1.5 min-w-[184px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
                 >
                   <Link
                     href={`/sops/${sop.id}/edit`}
@@ -844,95 +865,63 @@ export function DashboardFeed({
     );
   };
 
+  const categoryTabs = useMemo(
+    () => [
+      { id: "all", label: "All", count: sops.length },
+      ...categories.map((c) => ({ id: c.id, label: c.name })),
+    ],
+    [categories, sops.length]
+  );
+
   return (
-    <div className="mx-auto w-full max-w-5xl px-5 py-7 sm:px-8 space-y-7">
-      {/* Top Bar: Title + Search + Status & Category Filters */}
+    <div className="animate-mask-reveal mx-auto w-full max-w-5xl space-y-7 px-4 py-6 sm:px-8 sm:py-7">
+      {/* Top Bar: Title + Expandable Search + Consistent Primary CTA Slot */}
       <header className="space-y-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               Workspace SOPs
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="max-w-[60ch] text-sm text-muted-foreground">
               Standard operating procedures organized by category.
             </p>
           </div>
 
-          <div className="relative w-full sm:w-80">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              ref={searchInputRef}
-              type="search"
-              aria-label="Search SOPs"
-              enterKeyHint="search"
+          <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+            <ExpandableSearchInput
+              inputRef={searchInputRef}
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
+              onChange={setSearchQuery}
+              onClear={() => setSearchQuery("")}
+              label="Search SOPs"
               placeholder="Search SOPs or steps..."
-              className="pl-9 pr-14"
+              shortcutHint="/"
             />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <kbd
-                aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
-              >
-                /
-              </kbd>
+            {canAuthor && (
+              <MagneticButton className="hidden sm:inline-flex">
+                <Link
+                  href="/sops/new"
+                  className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
+                  <span>{canCreateOrEdit ? "New SOP" : "Propose SOP"}</span>
+                </Link>
+              </MagneticButton>
             )}
           </div>
         </div>
 
         {/* Category Filter Tabs + Manager/CEO Status Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="group"
-            aria-label="Filter by category"
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1"
-          >
-            <button
-              type="button"
-              aria-pressed={selectedCategoryId === "all"}
-              onClick={() => setSelectedCategoryId("all")}
-              className={cn(
-                "shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                selectedCategoryId === "all"
-                  ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
-                  : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
-              )}
-            >
-              All ({sops.length})
-            </button>
-
-            {categories.map((category) => {
-              const isSelected = selectedCategoryId === category.id;
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedCategoryId(category.id)}
-                  className={cn(
-                    "shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                    isSelected
-                      ? "bg-primary text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
-                      : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
-                  )}
-                >
-                  {category.name}
-                </button>
-              );
-            })}
+          <div className="min-w-0 flex-1">
+            <SlidingPillTabs
+              ariaLabel="Filter by category"
+              items={categoryTabs}
+              value={selectedCategoryId}
+              onChange={setSelectedCategoryId}
+              scrollable
+              size="sm"
+            />
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
@@ -950,37 +939,17 @@ export function DashboardFeed({
             )}
 
             {canCreateOrEdit && sops.length > 0 && (
-              <div
-                role="group"
-                aria-label="Filter by status"
-                className="flex shrink-0 items-center rounded-md bg-surface-elevated p-0.5 text-xs"
-              >
-                {(
-                  [
-                    { id: "all", label: "All" },
-                    { id: "published", label: "Published" },
-                    { id: "draft", label: `Drafts (${draftCount})` },
-                  ] as const
-                ).map((item) => {
-                  const active = statusFilter === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setStatusFilter(item.id)}
-                      className={cn(
-                        "rounded px-2.5 py-1 font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                        active
-                          ? "bg-surface text-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SlidingPillTabs
+                ariaLabel="Filter by status"
+                size="sm"
+                items={[
+                  { id: "all", label: "All" },
+                  { id: "published", label: "Published" },
+                  { id: "draft", label: "Drafts", count: draftCount },
+                ]}
+                value={statusFilter}
+                onChange={setStatusFilter}
+              />
             )}
           </div>
         </div>
@@ -992,7 +961,7 @@ export function DashboardFeed({
           <p className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
             Saved &amp; Recent
           </p>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="scroll-mask-x flex items-center gap-2 overflow-x-auto pb-1">
             {quickAccessItems.map(({ sop, kind }) => (
               <Link
                 key={sop.id}
@@ -1021,64 +990,68 @@ export function DashboardFeed({
 
       {/* Main Content */}
       {sops.length === 0 && categories.length === 0 ? (
-        <div className="relative rounded-[10px] bg-surface px-6 py-16 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-3">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
-            <FileText
-              className="h-5 w-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </div>
-          <h2 className="text-base font-medium text-foreground">
-            Your workspace is empty
-          </h2>
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-            {canCreateOrEdit
-              ? "Create your first category and standard operating procedure to start documenting workflows."
-              : "Published SOPs from your team will appear here once created."}
-          </p>
-          {canCreateOrEdit && (
-            <div className="relative inline-block pt-2">
-              <Link
-                href="/sops/new"
-                onClick={dismissNewSopCoachmark}
-                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>New SOP</span>
-              </Link>
+        <div className="relative">
+          <EmptyStateGuide
+            icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+            title="Start your SOP playbook"
+            description={
+              canAuthor
+                ? "Document your team's repeatable processes with step screenshots, spotlight boxes, and quick comprehension checks."
+                : "Published SOPs from your team will appear here as soon as managers publish them."
+            }
+            tips={
+              canAuthor
+                ? [
+                    "Paste rough notes into the AI Architect to auto-draft steps and visual placeholders.",
+                    "Use Ctrl+V screenshots or Platform-Layout AI mockups for clear step visuals.",
+                  ]
+                : ["Press / anytime to search across all procedures once published."]
+            }
+            action={
+              canAuthor ? (
+                <div className="relative inline-block">
+                  <Link
+                    href="/sops/new"
+                    onClick={dismissNewSopCoachmark}
+                    className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>{canCreateOrEdit ? "Create your first SOP" : "Propose your first SOP"}</span>
+                  </Link>
 
-              {showNewSopCoachmark && (
-                <SopCoachmark
-                  title="Create your first SOP"
-                  description="Open the step-by-step builder, upload or paste screenshots, format instructions cleanly, and publish for your team."
-                  arrowSide="top"
-                  onNext={dismissNewSopCoachmark}
-                  onSkip={dismissNewSopCoachmark}
-                  className="mx-auto mt-3 text-left"
-                />
-              )}
-            </div>
-          )}
+                  {showNewSopCoachmark && (
+                    <SopCoachmark
+                      title="Create your first SOP"
+                      description="Open the step-by-step builder, upload or paste screenshots, format instructions cleanly, and publish for your team."
+                      arrowSide="top"
+                      onNext={dismissNewSopCoachmark}
+                      onSkip={dismissNewSopCoachmark}
+                      className="mx-auto mt-3 text-left"
+                    />
+                  )}
+                </div>
+              ) : undefined
+            }
+          />
         </div>
       ) : (pinnedSops.length === 0 && groupedSections.length === 0) ||
         (hasActiveFilters && filteredSops.length === 0) ? (
-        <div className="rounded-[10px] bg-surface px-6 py-16 text-center shadow-[0_1px_2px_var(--shadow-color-soft),0_6px_20px_var(--shadow-color-soft)] space-y-3">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-surface-elevated">
-            <Search
-              className="h-5 w-5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </div>
-          <h2 className="text-base font-medium text-foreground">
-            No matching SOPs
-          </h2>
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-            {searchQuery.trim()
-              ? `No procedures matched "${searchQuery.trim()}". Try another keyword or clear your filters.`
-              : "No SOPs match the selected filter."}
-          </p>
-          <div className="pt-2 flex items-center justify-center gap-2.5">
-            {hasActiveFilters && (
+        <EmptyStateGuide
+          icon={<Search className="h-5 w-5" aria-hidden="true" />}
+          title="No SOPs match this view"
+          description={
+            searchQuery.trim()
+              ? `No procedures matched "${searchQuery.trim()}". Reset your filters or search by a broader keyword.`
+              : "Nothing fits this category or status filter yet."
+          }
+          tips={[
+            "Try clearing active category/status pills to see all workspace SOPs.",
+            canAuthor
+              ? "Need a new procedure for this category? Create or propose one right away."
+              : "Use Quick Jump (Ctrl+K) to switch between Training Tracks and Live Runs.",
+          ]}
+          action={
+            hasActiveFilters ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -1088,20 +1061,22 @@ export function DashboardFeed({
                   setStatusFilter("all");
                 }}
               >
-                Clear filters
+                Reset filters
               </Button>
-            )}
-            {canCreateOrEdit && !searchQuery.trim() && (
+            ) : undefined
+          }
+          secondaryAction={
+            canAuthor ? (
               <Link
                 href="/sops/new"
-                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>New SOP</span>
+                <span>{canCreateOrEdit ? "New SOP" : "Propose SOP"}</span>
               </Link>
-            )}
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="space-y-7">
           {/* Pinned SOPs Section */}

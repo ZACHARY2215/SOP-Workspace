@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import {
   AlertCircle,
+  Check,
   ChevronDown,
   ChevronUp,
   Crosshair,
@@ -20,8 +21,13 @@ import { toast } from "sonner";
 import { RichTextEditor } from "@/components/sops/rich-text-editor";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tooltip } from "@/components/ui/tooltip";
 import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
+import {
+  VISUAL_BLUEPRINTS,
+  type VisualBlueprintId,
+} from "@/lib/sops/platform-blueprints";
 import type { StepCalloutBox } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 import {
@@ -51,7 +57,9 @@ interface StepBuilderCardProps {
   geminiConfigured?: boolean;
   isAutoSpotlighting?: boolean;
   isGeneratingVisual?: boolean;
+  isStageFocused?: boolean;
   showImageCoachmark?: boolean;
+  onFocusCard?: () => void;
   onCoachmarkNext?: () => void;
   onCoachmarkSkip?: () => void;
   titleInputRef: (el: HTMLInputElement | null) => void;
@@ -60,7 +68,10 @@ interface StepBuilderCardProps {
   onChangeNarration: (value: string) => void;
   onChangeCalloutBox: (box: StepCalloutBox | null) => void;
   onAutoSpotlight?: () => void;
-  onGenerateVisual?: (visualPrompt: string) => Promise<void> | void;
+  onGenerateVisual?: (
+    visualPrompt: string,
+    blueprint: VisualBlueprintId
+  ) => Promise<void> | void;
   onSelectImage: (file: File) => Promise<void> | void;
   onRemoveImage: () => void;
   onMoveUp: () => void;
@@ -77,7 +88,9 @@ export function StepBuilderCard({
   geminiConfigured = false,
   isAutoSpotlighting = false,
   isGeneratingVisual = false,
+  isStageFocused = false,
   showImageCoachmark = false,
+  onFocusCard,
   onCoachmarkNext,
   onCoachmarkSkip,
   titleInputRef,
@@ -109,6 +122,8 @@ export function StepBuilderCard({
     Boolean(step.narrationScript?.trim())
   );
   const [aiVisualOpen, setAiVisualOpen] = useState(false);
+  const [selectedBlueprint, setSelectedBlueprint] =
+    useState<VisualBlueprintId>("auto");
   const [aiVisualPrompt, setAiVisualPrompt] = useState(
     () => step.imageHint?.trim() || step.title.trim() || ""
   );
@@ -128,11 +143,11 @@ export function StepBuilderCard({
       aiVisualPrompt.trim() || step.imageHint?.trim() || step.title.trim();
     if (promptToUse.length < 4) {
       toast.error(
-        "Enter at least 4 characters describing the screen or UI visual."
+        "Write at least 4 words describing what the screen should show (for example: YouTube Studio Visibility tab)."
       );
       return;
     }
-    await onGenerateVisual(promptToUse);
+    await onGenerateVisual(promptToUse, selectedBlueprint);
     setAiVisualOpen(false);
   };
 
@@ -254,23 +269,36 @@ export function StepBuilderCard({
 
   return (
     <section
+      data-stage-item="true"
+      data-stage-focused={isStageFocused ? "true" : "false"}
+      onFocusCapture={onFocusCard}
+      onPointerDown={onFocusCard}
       onPaste={handlePaste}
       aria-label={`Step ${index + 1}`}
-      className="rounded-[10px] bg-surface p-4 sm:p-5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70 space-y-4"
+      className={cn(
+        "rounded-[10px] bg-surface p-4 sm:p-5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] ring-1 ring-inset transition-[opacity,box-shadow] duration-200 space-y-4",
+        isStageFocused ? "ring-accent-indigo/55" : "ring-border/70"
+      )}
     >
-      {/* 1. Step Title Input + Top-Right Controls */}
+      {/* 1. Visible Label + Step Title Input + Reorder & Separated Delete Controls */}
       <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 pl-9.5">
+          <Label
+            htmlFor={titleInputId}
+            className="text-[11px] font-medium text-muted-foreground"
+          >
+            Step {index + 1} action title <span className="text-accent-indigo">*</span>
+          </Label>
+        </div>
+
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-xs font-semibold tabular-nums text-foreground"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-xs font-semibold tabular-nums text-foreground"
           >
             {index + 1}
           </span>
 
-          <label htmlFor={titleInputId} className="sr-only">
-            Step {index + 1} title
-          </label>
           <Input
             ref={titleInputRef}
             id={titleInputId}
@@ -278,56 +306,68 @@ export function StepBuilderCard({
             value={step.title}
             disabled={disabled}
             onChange={(event) => onChangeTitle(event.target.value)}
-            placeholder={`Step ${index + 1}: Enter step title...`}
+            placeholder={`e.g., Open Studio Visibility settings`}
             aria-invalid={titleError ? "true" : "false"}
             aria-describedby={titleError ? titleErrorId : undefined}
             className="flex-1 text-sm sm:text-[15px] font-medium"
           />
 
           <div className="flex shrink-0 items-center gap-1">
-            <Tooltip content="Move step up">
-              <button
-                type="button"
-                onClick={onMoveUp}
-                disabled={disabled || index === 0}
-                aria-label={`Move step ${index + 1} up`}
-                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-              >
-                <ChevronUp className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <Tooltip
+              content={index === 0 ? "Already the first step" : "Move step up"}
+            >
+              <span className="inline-flex">
+                <button
+                  type="button"
+                  onClick={onMoveUp}
+                  disabled={disabled || index === 0}
+                  aria-label={`Move step ${index + 1} up`}
+                  className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </span>
             </Tooltip>
-            <Tooltip content="Move step down">
-              <button
-                type="button"
-                onClick={onMoveDown}
-                disabled={disabled || index === total - 1}
-                aria-label={`Move step ${index + 1} down`}
-                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-              >
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <Tooltip
+              content={
+                index === total - 1 ? "Already the last step" : "Move step down"
+              }
+            >
+              <span className="inline-flex">
+                <button
+                  type="button"
+                  onClick={onMoveDown}
+                  disabled={disabled || index === total - 1}
+                  aria-label={`Move step ${index + 1} down`}
+                  className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </span>
             </Tooltip>
-            <Tooltip content="Delete step">
-              <button
-                type="button"
-                onClick={onRemoveStep}
-                disabled={disabled}
-                aria-label={`Delete step ${index + 1}`}
-                className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <div className="ml-1 border-l border-border pl-1.5">
+              <Tooltip content="Remove this step">
+                <button
+                  type="button"
+                  onClick={onRemoveStep}
+                  disabled={disabled}
+                  aria-label={`Delete step ${index + 1}`}
+                  className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--destructive-bg)] hover:text-[var(--destructive-text)] disabled:pointer-events-none disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </div>
           </div>
         </div>
 
         {titleError && (
           <p
             id={titleErrorId}
-            className="flex items-center gap-1.5 pl-9.5 text-xs font-medium text-[var(--destructive-text)]"
+            className="flex items-center gap-1.5 pl-10.5 text-xs font-medium text-[var(--destructive-text)]"
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Required before saving: {titleError}</span>
+            <span>{titleError}</span>
           </p>
         )}
       </div>
@@ -674,53 +714,102 @@ export function StepBuilderCard({
         {aiVisualOpen && geminiConfigured && onGenerateVisual && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-surface-elevated p-3 ring-1 ring-border"
+            className="mt-2.5 space-y-3 rounded-lg bg-surface-elevated p-3.5 ring-1 ring-border"
           >
-            <Input
-              type="text"
-              value={aiVisualPrompt}
-              disabled={disabled || isGeneratingVisual}
-              maxLength={500}
-              onChange={(e) => setAiVisualPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void handleTriggerGenerateVisual(e);
-                }
-              }}
-              placeholder="Describe screen mockup (e.g., YouTube Studio upload dialog showing Visibility tab)..."
-              aria-label="Describe UI visual to generate"
-              className="h-8 flex-1 min-w-[220px] bg-background text-xs"
-            />
-            <button
-              type="button"
-              disabled={disabled || isGeneratingVisual}
-              onClick={(e) => void handleTriggerGenerateVisual(e)}
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
-            >
-              {isGeneratingVisual ? (
-                <>
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>Generating...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Generate</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              disabled={isGeneratingVisual}
-              onClick={() => setAiVisualOpen(false)}
-              className="inline-flex h-8 items-center whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              Cancel
-            </button>
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-semibold text-foreground">
+                Layout Blueprint (locks accurate button &amp; nav positions)
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Platform layout blueprint"
+                className="scroll-mask-x flex items-center gap-1.5 overflow-x-auto pb-1"
+              >
+                {VISUAL_BLUEPRINTS.map((bp) => {
+                  const selected = selectedBlueprint === bp.id;
+                  return (
+                    <button
+                      key={bp.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      title={bp.description}
+                      onClick={() => setSelectedBlueprint(bp.id)}
+                      className={cn(
+                        "inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                        selected
+                          ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-2 ring-accent-indigo font-semibold"
+                          : "bg-surface text-muted-foreground ring-1 ring-inset ring-border hover:bg-surface-hover hover:text-foreground"
+                      )}
+                    >
+                      {selected && (
+                        <Check
+                          className="h-3 w-3 shrink-0 animate-check-pop"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{bp.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label
+                htmlFor={`ai-visual-prompt-${step.id}`}
+                className="text-[11px] font-semibold text-foreground"
+              >
+                What should this screen show?
+              </Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id={`ai-visual-prompt-${step.id}`}
+                  type="text"
+                  value={aiVisualPrompt}
+                  disabled={disabled || isGeneratingVisual}
+                  maxLength={500}
+                  onChange={(e) => setAiVisualPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleTriggerGenerateVisual(e);
+                    }
+                  }}
+                  placeholder="e.g., Reddit feed showing Create Post button and Community Rules"
+                  className="h-9 flex-1 min-w-[220px] bg-background text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={disabled || isGeneratingVisual}
+                  onClick={(e) => void handleTriggerGenerateVisual(e)}
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+                >
+                  {isGeneratingVisual ? (
+                    <>
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Building layout...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Generate</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={isGeneratingVisual}
+                  onClick={() => setAiVisualOpen(false)}
+                  className="inline-flex h-9 items-center whitespace-nowrap rounded-md px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -739,7 +828,13 @@ export function StepBuilderCard({
       </div>
 
       {/* 3. Rich Text Formatted Description Editor */}
-      <div>
+      <div className="space-y-1.5">
+        <Label
+          htmlFor={descInputId}
+          className="text-[11px] font-medium text-muted-foreground"
+        >
+          Step instructions
+        </Label>
         <RichTextEditor
           id={descInputId}
           ariaLabel={`Step ${index + 1} instructions`}
@@ -768,10 +863,13 @@ export function StepBuilderCard({
         </button>
 
         {narrationOpen && (
-          <div className="mt-2">
-            <label htmlFor={`step-narration-${step.id}`} className="sr-only">
-              Voice-over script for step {index + 1}
-            </label>
+          <div className="mt-2 space-y-1.5">
+            <Label
+              htmlFor={`step-narration-${step.id}`}
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Voice-over narration (spoken during Walkthrough Video)
+            </Label>
             <textarea
               id={`step-narration-${step.id}`}
               rows={2}

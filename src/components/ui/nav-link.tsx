@@ -18,6 +18,7 @@ function NavStatusIndicator() {
 interface NavLinkProps extends LinkProps {
   className?: string;
   children: React.ReactNode;
+  title?: string;
   "aria-current"?: "page" | undefined;
   "aria-label"?: string;
 }

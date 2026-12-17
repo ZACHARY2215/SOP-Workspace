@@ -11,11 +11,13 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquare,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   PlayCircle,
   Plus,
   Search,
   ShieldCheck,
-  User,
   Users,
   X,
 } from "lucide-react";
@@ -28,8 +30,13 @@ import {
 } from "@/components/layout/notification-bell";
 import { TourVideoModal } from "@/components/layout/tour-video-modal";
 import { BrandMark } from "@/components/ui/brand-mark";
+import {
+  MagneticButton,
+  MorphIcon,
+} from "@/components/ui/interaction-kit";
 import { NavLink } from "@/components/ui/nav-link";
 import { ThemeQuickToggle } from "@/components/ui/theme-toggle";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   canAuthorDraftSop,
   canCreateOrEditSop,
@@ -55,7 +62,32 @@ export function AppShell({ profile, children }: AppShellProps) {
   const [tourOpen, setTourOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { formatShortcut } = usePlatformShortcut();
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("sop_sidebar_collapsed") === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore unavailable localStorage
+    }
+  }, []);
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("sop_sidebar_collapsed", next ? "1" : "0");
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const isRailCompact = sidebarCollapsed && !mobileMenuOpen;
 
   const {
     notifications,
@@ -154,37 +186,70 @@ export function AppShell({ profile, children }: AppShellProps) {
         />
       )}
 
-      {/* Left Sidebar (240px fixed desktop, slide-over drawer on mobile) */}
+      {/* Left Sidebar (Google AI Studio collapsible rail on desktop, slide-over drawer on mobile) */}
       <aside
         aria-label="Sidebar"
         className={cn(
-          "no-print fixed inset-y-0 left-0 z-50 flex h-svh w-[240px] shrink-0 flex-col border-r border-border bg-surface transition-transform duration-200 ease-out md:sticky md:top-0 md:translate-x-0",
+          "no-print fixed inset-y-0 left-0 z-50 flex h-svh w-[248px] shrink-0 flex-col border-r border-border bg-surface transition-[width,transform] duration-200 ease-out md:sticky md:top-0 md:translate-x-0",
+          isRailCompact ? "md:w-[72px]" : "md:w-[248px]",
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        {/* Top Brand + New SOP + Quick Search */}
-        <div className="space-y-3 p-4">
-          <div className="flex items-center justify-between px-1">
+        {/* Top Brand + Collapse + New SOP + Quick Search */}
+        <div className={cn("space-y-3 p-3.5", isRailCompact && "md:px-2.5")}>
+          <div
+            className={cn(
+              "flex items-center justify-between gap-1 px-1",
+              isRailCompact && "md:flex-col md:gap-2"
+            )}
+          >
             <Link
               href="/"
+              title="SOP Workspace"
               className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <BrandMark className="h-6 w-6" />
-              <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">
+              <BrandMark className="h-6 w-6 shrink-0" />
+              <span
+                className={cn(
+                  "whitespace-nowrap text-sm font-semibold tracking-tight text-foreground",
+                  isRailCompact && "md:hidden"
+                )}
+              >
                 SOP Workspace
               </span>
             </Link>
 
             <div className="flex items-center gap-1">
-              <NotificationBellButton
-                unreadCount={unreadCount}
-                onClick={() => setInboxOpen(true)}
-              />
+              {!isRailCompact && (
+                <NotificationBellButton
+                  unreadCount={unreadCount}
+                  onClick={() => setInboxOpen(true)}
+                />
+              )}
+              <Tooltip
+                content={sidebarCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
+              >
+                <button
+                  type="button"
+                  onClick={toggleSidebarCollapsed}
+                  aria-label={sidebarCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
+                  aria-pressed={sidebarCollapsed}
+                  className="hidden h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex cursor-pointer"
+                >
+                  <MorphIcon stateKey={sidebarCollapsed ? "open" : "close"}>
+                    {sidebarCollapsed ? (
+                      <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </MorphIcon>
+                </button>
+              </Tooltip>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation"
-                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden cursor-pointer"
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -192,43 +257,62 @@ export function AppShell({ profile, children }: AppShellProps) {
           </div>
 
           {canCreate && (
-            <NavLink
-              href="/sops/new"
-              className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
-              <span>{canPublish ? "New SOP" : "Propose SOP"}</span>
-            </NavLink>
+            <MagneticButton className="w-full" disabled={isRailCompact}>
+              <NavLink
+                href="/sops/new"
+                title={canPublish ? "New SOP" : "Propose SOP"}
+                className={cn(
+                  "inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)] transition-[background-color,padding,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+                  isRailCompact ? "px-0" : "px-3.5"
+                )}
+              >
+                <Plus className="h-4 w-4 shrink-0 stroke-[2.25]" aria-hidden="true" />
+                <span className={cn(isRailCompact && "md:hidden")}>
+                  {canPublish ? "New SOP" : "Propose SOP"}
+                </span>
+              </NavLink>
+            </MagneticButton>
           )}
 
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
+            title={`Quick jump (${formatShortcut("K")})`}
             aria-label="Open command palette"
-            className="flex h-8 w-full items-center justify-between whitespace-nowrap rounded-md bg-surface-elevated px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            className={cn(
+              "flex h-9 w-full items-center whitespace-nowrap rounded-lg bg-surface-elevated text-xs font-medium text-muted-foreground ring-1 ring-inset ring-border/70 transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              isRailCompact ? "justify-center px-0" : "justify-between px-2.5"
+            )}
           >
             <span className="flex items-center gap-2">
-              <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Quick jump...</span>
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className={cn(isRailCompact && "md:hidden")}>Quick jump...</span>
             </span>
-            <kbd className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+            <kbd
+              className={cn(
+                "rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground",
+                isRailCompact && "md:hidden"
+              )}
+            >
               {formatShortcut("K")}
             </kbd>
           </button>
         </div>
 
-        {/* Navigation Links (active highlight signal passes past text via full-bleed left indicator) */}
+        {/* Navigation Links (Google AI Studio tonal Material 3 pill + full-bleed left indicator) */}
         <nav
           aria-label="Workspace navigation"
-          className="flex-1 space-y-1 overflow-y-auto px-3 py-1"
+          className={cn("flex-1 space-y-1 overflow-y-auto px-3 py-1", isRailCompact && "md:px-2")}
         >
           <NavLink
             href="/"
+            title="Dashboard"
             aria-current={isDashboardActive ? "page" : undefined}
             className={cn(
-              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRailCompact ? "justify-center px-0" : "justify-between px-3",
               isDashboardActive
-                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
@@ -237,22 +321,24 @@ export function AppShell({ profile, children }: AppShellProps) {
                 className={cn(
                   "h-4 w-4 shrink-0",
                   isDashboardActive
-                    ? "text-accent-indigo"
+                    ? "text-[var(--indigo-badge-text)]"
                     : "text-muted-foreground"
                 )}
                 aria-hidden="true"
               />
-              <span>Dashboard</span>
+              <span className={cn(isRailCompact && "md:hidden")}>Dashboard</span>
             </span>
           </NavLink>
 
           <NavLink
             href="/tracks"
+            title="Training Tracks"
             aria-current={isTracksActive ? "page" : undefined}
             className={cn(
-              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRailCompact ? "justify-center px-0" : "justify-between px-3",
               isTracksActive
-                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
@@ -261,22 +347,24 @@ export function AppShell({ profile, children }: AppShellProps) {
                 className={cn(
                   "h-4 w-4 shrink-0",
                   isTracksActive
-                    ? "text-accent-indigo"
+                    ? "text-[var(--indigo-badge-text)]"
                     : "text-muted-foreground"
                 )}
                 aria-hidden="true"
               />
-              <span>Training Tracks</span>
+              <span className={cn(isRailCompact && "md:hidden")}>Training Tracks</span>
             </span>
           </NavLink>
 
           <NavLink
             href="/runs"
+            title="SOP Runs"
             aria-current={isRunsActive ? "page" : undefined}
             className={cn(
-              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRailCompact ? "justify-center px-0" : "justify-between px-3",
               isRunsActive
-                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
@@ -284,22 +372,24 @@ export function AppShell({ profile, children }: AppShellProps) {
               <ClipboardList
                 className={cn(
                   "h-4 w-4 shrink-0",
-                  isRunsActive ? "text-accent-indigo" : "text-muted-foreground"
+                  isRunsActive ? "text-[var(--indigo-badge-text)]" : "text-muted-foreground"
                 )}
                 aria-hidden="true"
               />
-              <span>SOP Runs</span>
+              <span className={cn(isRailCompact && "md:hidden")}>SOP Runs</span>
             </span>
           </NavLink>
 
           {canPublish && (
             <NavLink
               href="/ops"
+              title="Ops Hub"
               aria-current={isOpsActive ? "page" : undefined}
               className={cn(
-                "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isRailCompact ? "justify-center px-0" : "justify-between px-3",
                 isOpsActive
-                  ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                  ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                   : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
               )}
             >
@@ -308,37 +398,47 @@ export function AppShell({ profile, children }: AppShellProps) {
                   className={cn(
                     "h-4 w-4 shrink-0",
                     isOpsActive
-                      ? "text-accent-indigo"
+                      ? "text-[var(--indigo-badge-text)]"
                       : "text-muted-foreground"
                   )}
                   aria-hidden="true"
                 />
-                <span>Ops Hub</span>
+                <span className={cn(isRailCompact && "md:hidden")}>Ops Hub</span>
               </span>
             </NavLink>
           )}
 
           <NavLink
             href="/chat"
+            title="Team Chat"
             aria-current={isChatActive ? "page" : undefined}
             className={cn(
-              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRailCompact ? "justify-center px-0" : "justify-between px-3",
               isChatActive
-                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
             <span className="flex items-center gap-2.5">
-              <MessageSquare
-                className={cn(
-                  "h-4 w-4 shrink-0",
-                  isChatActive ? "text-accent-indigo" : "text-muted-foreground"
+              <span className="relative">
+                <MessageSquare
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isChatActive ? "text-[var(--indigo-badge-text)]" : "text-muted-foreground"
+                  )}
+                  aria-hidden="true"
+                />
+                {hasUnreadChat && isRailCompact && (
+                  <span
+                    aria-label="New chat messages"
+                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-accent-indigo"
+                  />
                 )}
-                aria-hidden="true"
-              />
-              <span>Team Chat</span>
+              </span>
+              <span className={cn(isRailCompact && "md:hidden")}>Team Chat</span>
             </span>
-            {hasUnreadChat && (
+            {hasUnreadChat && !isRailCompact && (
               <span
                 aria-label="New chat messages"
                 className="h-2 w-2 rounded-full bg-accent-indigo"
@@ -348,11 +448,13 @@ export function AppShell({ profile, children }: AppShellProps) {
 
           <NavLink
             href="/categories"
+            title="Categories"
             aria-current={isCategoriesActive ? "page" : undefined}
             className={cn(
-              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRailCompact ? "justify-center px-0" : "justify-between px-3",
               isCategoriesActive
-                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                 : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
             )}
           >
@@ -361,23 +463,25 @@ export function AppShell({ profile, children }: AppShellProps) {
                 className={cn(
                   "h-4 w-4 shrink-0",
                   isCategoriesActive
-                    ? "text-accent-indigo"
+                    ? "text-[var(--indigo-badge-text)]"
                     : "text-muted-foreground"
                 )}
                 aria-hidden="true"
               />
-              <span>Categories</span>
+              <span className={cn(isRailCompact && "md:hidden")}>Categories</span>
             </span>
           </NavLink>
 
           {showTeamLink && (
             <NavLink
               href="/team"
+              title="Team"
               aria-current={isTeamActive ? "page" : undefined}
               className={cn(
-                "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex items-center whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isRailCompact ? "justify-center px-0" : "justify-between px-3",
                 isTeamActive
-                  ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                  ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
                   : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
               )}
             >
@@ -386,45 +490,64 @@ export function AppShell({ profile, children }: AppShellProps) {
                   className={cn(
                     "h-4 w-4 shrink-0",
                     isTeamActive
-                      ? "text-accent-indigo"
+                      ? "text-[var(--indigo-badge-text)]"
                       : "text-muted-foreground"
                   )}
                   aria-hidden="true"
                 />
-                <span>Team</span>
+                <span className={cn(isRailCompact && "md:hidden")}>Team</span>
               </span>
             </NavLink>
           )}
         </nav>
 
-        <div className="px-3 pb-2">
+        <div className={cn("px-3 pb-2", isRailCompact && "md:px-2")}>
           <button
             type="button"
-            onClick={() => setTourOpen(true)}
-            className="flex w-full items-center justify-between whitespace-nowrap rounded-md bg-surface-elevated/80 px-3 py-2 text-xs font-medium text-foreground ring-1 ring-border/70 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            title="Watch 2-Min 3D Product Tour"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setTourOpen(true);
+            }}
+            className={cn(
+              "flex w-full items-center whitespace-nowrap rounded-lg bg-surface-elevated/80 py-2 text-xs font-medium text-foreground ring-1 ring-border/70 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              isRailCompact ? "justify-center px-0" : "justify-between px-3"
+            )}
           >
             <span className="flex items-center gap-2">
               <PlayCircle
                 className="h-4 w-4 shrink-0 text-accent-indigo"
                 aria-hidden="true"
               />
-              <span>Watch 2-Min Tour</span>
+              <span className={cn(isRailCompact && "md:hidden")}>Watch 2-Min Tour</span>
             </span>
-            <span className="rounded bg-[var(--indigo-badge-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--indigo-badge-text)]">
+            <span
+              className={cn(
+                "rounded bg-[var(--indigo-badge-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--indigo-badge-text)]",
+                isRailCompact && "md:hidden"
+              )}
+            >
               3D
             </span>
           </button>
         </div>
 
         {/* Bottom Pinned Account Link + Quick Theme Toggle */}
-        <div className="flex items-center gap-2 border-t border-border/70 p-3">
+        <div
+          className={cn(
+            "flex items-center gap-2 border-t border-border/70 p-3",
+            isRailCompact && "md:flex-col md:px-2"
+          )}
+        >
           <NavLink
             href="/account"
+            title={`${displayName} (${roleMeta.label})`}
             aria-current={isAccountActive ? "page" : undefined}
             className={cn(
-              "flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRailCompact ? "justify-center" : "flex-1",
               isAccountActive
-                ? "bg-surface-hover"
+                ? "bg-[var(--indigo-badge-bg)]"
                 : "hover:bg-surface-elevated"
             )}
           >
@@ -441,7 +564,7 @@ export function AppShell({ profile, children }: AppShellProps) {
               </div>
             )}
 
-            <div className="min-w-0 flex-1">
+            <div className={cn("min-w-0 flex-1", isRailCompact && "md:hidden")}>
               <p className="truncate text-xs font-medium text-foreground">
                 {displayName}
               </p>
@@ -456,15 +579,17 @@ export function AppShell({ profile, children }: AppShellProps) {
             </div>
           </NavLink>
 
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
-            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex cursor-pointer"
-          >
-            <Keyboard className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {!isRailCompact && (
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex cursor-pointer"
+            >
+              <Keyboard className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
 
           <ThemeQuickToggle />
         </div>
@@ -472,27 +597,37 @@ export function AppShell({ profile, children }: AppShellProps) {
 
       {/* Main Content Wrapper */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Header (compositor-safe solid background) */}
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open navigation"
-            aria-expanded={mobileMenuOpen}
-            className="-ml-2 rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
+        {/* Mobile Header (compositor-safe solid background, 44px+ touch targets) */}
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background px-3 md:hidden">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation"
+              aria-expanded={mobileMenuOpen}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
 
-          <Link
-            href="/"
-            className="flex items-center gap-2 whitespace-nowrap rounded-md px-1 py-0.5 text-sm font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <BrandMark className="h-5 w-5" />
-            <span>SOP Workspace</span>
-          </Link>
+            <Link
+              href="/"
+              className="flex items-center gap-2 whitespace-nowrap rounded-md px-1 py-1 text-sm font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <BrandMark className="h-5 w-5" />
+              <span>SOP Workspace</span>
+            </Link>
+          </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              aria-label="Watch 2-Min Tour"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-accent-indigo transition-colors hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <PlayCircle className="h-5 w-5" aria-hidden="true" />
+            </button>
             <NotificationBellButton
               unreadCount={unreadCount}
               onClick={() => setInboxOpen(true)}
@@ -501,117 +636,139 @@ export function AppShell({ profile, children }: AppShellProps) {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open quick jump"
-              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </button>
-            {canCreate && (
-              <Link
-                href="/sops/new"
-                aria-label="Create new SOP"
-                className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>New</span>
-              </Link>
-            )}
           </div>
         </header>
 
         <main
           className={cn(
             "flex-1 min-w-0",
-            !isChatActive && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
+            !isChatActive && "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0"
           )}
         >
           {children}
         </main>
       </div>
 
-      {/* Mobile Thumb-Zone Bottom Navigation */}
+      {/* Mobile Thumb-Zone Bottom Navigation (Home, Runs, + New / Tracks, Chat, More) */}
       <nav
         aria-label="Mobile navigation"
-        className="no-print fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-border bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <NavLink
           href="/"
           aria-current={isDashboardActive ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isDashboardActive
-              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
-              : "text-muted-foreground hover:text-foreground"
-          )}
+          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Home</span>
-        </NavLink>
-
-        <NavLink
-          href="/chat"
-          aria-current={isChatActive ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isChatActive
-              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <span className="relative">
-            <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {hasUnreadChat && (
-              <span
-                aria-label="New chat messages"
-                className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-accent-indigo"
-              />
-            )}
-          </span>
-          <span>Chat</span>
-        </NavLink>
-
-        <NavLink
-          href="/categories"
-          aria-current={isCategoriesActive ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isCategoriesActive
-              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <FolderKanban className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Categories</span>
-        </NavLink>
-
-        {showTeamLink && (
-          <NavLink
-            href="/team"
-            aria-current={isTeamActive ? "page" : undefined}
+          <span
             className={cn(
-              "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isTeamActive
-                ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
-                : "text-muted-foreground hover:text-foreground"
+              "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              isDashboardActive
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)]"
+                : "text-muted-foreground"
             )}
           >
-            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Team</span>
+            <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </span>
+          <span className={isDashboardActive ? "font-semibold text-foreground" : "text-muted-foreground"}>
+            Home
+          </span>
+        </NavLink>
+
+        <NavLink
+          href="/runs"
+          aria-current={isRunsActive ? "page" : undefined}
+          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span
+            className={cn(
+              "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              isRunsActive
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)]"
+                : "text-muted-foreground"
+            )}
+          >
+            <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </span>
+          <span className={isRunsActive ? "font-semibold text-foreground" : "text-muted-foreground"}>
+            Runs
+          </span>
+        </NavLink>
+
+        {canCreate ? (
+          <NavLink
+            href="/sops/new"
+            aria-label={canPublish ? "Create new SOP" : "Propose SOP"}
+            className="flex min-h-[60px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex h-8 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_2px_8px_var(--shadow-accent-color)]">
+              <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
+            </span>
+            <span>New</span>
+          </NavLink>
+        ) : (
+          <NavLink
+            href="/tracks"
+            aria-current={isTracksActive ? "page" : undefined}
+            className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              className={cn(
+                "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                isTracksActive
+                  ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)]"
+                  : "text-muted-foreground"
+              )}
+            >
+              <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </span>
+            <span className={isTracksActive ? "font-semibold text-foreground" : "text-muted-foreground"}>
+              Tracks
+            </span>
           </NavLink>
         )}
 
         <NavLink
-          href="/account"
-          aria-current={isAccountActive ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isAccountActive
-              ? "text-accent-indigo before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent-indigo"
-              : "text-muted-foreground hover:text-foreground"
-          )}
+          href="/chat"
+          aria-current={isChatActive ? "page" : undefined}
+          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <User className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Account</span>
+          <span
+            className={cn(
+              "relative flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              isChatActive
+                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)]"
+                : "text-muted-foreground"
+            )}
+          >
+            <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {hasUnreadChat && (
+              <span
+                aria-label="New chat messages"
+                className="absolute right-2.5 top-1 h-2 w-2 rounded-full bg-accent-indigo"
+              />
+            )}
+          </span>
+          <span className={isChatActive ? "font-semibold text-foreground" : "text-muted-foreground"}>
+            Chat
+          </span>
         </NavLink>
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-label="Open more workspace tools"
+          aria-expanded={mobileMenuOpen}
+          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        >
+          <span className="flex h-7 w-12 items-center justify-center rounded-full">
+            <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </span>
+          <span>More</span>
+        </button>
       </nav>
 
       <CommandPalette

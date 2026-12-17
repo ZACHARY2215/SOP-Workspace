@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HoldToConfirmButton } from "@/components/ui/interaction-kit";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -118,31 +119,29 @@ export function ConfirmDialog({
         )}
       </div>
 
-      <div className="mt-6 flex items-center justify-end gap-2.5">
-        <Button
-          type="button"
-          variant="secondary"
-          autoFocus
-          disabled={isLoading}
-          onClick={onCancel}
-        >
-          {cancelLabel}
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={isLoading}
-          onClick={onConfirm}
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Deleting...</span>
-            </>
-          ) : (
-            confirmLabel
-          )}
-        </Button>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/80 pt-4">
+        <span className="text-[11px] text-muted-foreground">
+          Press &amp; hold to prevent accidental deletion
+        </span>
+        <div className="flex items-center gap-2.5">
+          <Button
+            type="button"
+            variant="secondary"
+            autoFocus
+            disabled={isLoading}
+            onClick={onCancel}
+          >
+            {cancelLabel}
+          </Button>
+          <HoldToConfirmButton
+            label={confirmLabel}
+            holdingLabel="Keep holding..."
+            durationMs={800}
+            isLoading={isLoading}
+            loadingLabel="Deleting..."
+            onConfirm={onConfirm}
+          />
+        </div>
       </div>
     </dialog>
   );

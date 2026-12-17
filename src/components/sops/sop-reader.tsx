@@ -54,6 +54,12 @@ import { VersionHistoryDialog } from "@/components/sops/version-history-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  MagneticButton,
+  MorphIcon,
+  ProgressActionButton,
+  SlidingPillTabs,
+} from "@/components/ui/interaction-kit";
 import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatRelativeDate, ROLE_META } from "@/lib/auth/permissions";
@@ -105,6 +111,7 @@ export function SopReader({
   const [openFlags, setOpenFlags] = useState(extras.openFlags);
   const [complianceExpanded, setComplianceExpanded] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [copiedStepNum, setCopiedStepNum] = useState<number | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
 
   const [flagTarget, setFlagTarget] = useState<{
@@ -311,6 +318,10 @@ export function SopReader({
     try {
       const url = `${window.location.origin}/sops/${sop.id}#step-${stepNumber}`;
       await navigator.clipboard.writeText(url);
+      setCopiedStepNum(stepNumber);
+      window.setTimeout(() => {
+        setCopiedStepNum((prev) => (prev === stepNumber ? null : prev));
+      }, 1500);
       toast.success(`Copied link to Step ${stepNumber}`);
     } catch {
       toast.error("Unable to copy link from your browser.");
@@ -484,7 +495,7 @@ export function SopReader({
       : 0;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="animate-mask-reveal flex min-h-full flex-col">
       {/* Sticky Top Action Bar */}
       <div className="no-print sticky top-14 z-20 border-b border-border bg-background md:top-0">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
@@ -512,16 +523,18 @@ export function SopReader({
           <div className="flex flex-wrap items-center gap-2">
             {sop.status === "published" && (
               <Tooltip content="Start a tracked checklist run" side="bottom">
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => setStartRunOpen(true)}
-                  className="h-9 px-3 text-sm"
-                >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Start Run</span>
-                </Button>
+                <MagneticButton>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => setStartRunOpen(true)}
+                    className="h-9 px-3 text-sm"
+                  >
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Start Run</span>
+                  </Button>
+                </MagneticButton>
               </Tooltip>
             )}
 
@@ -578,7 +591,7 @@ export function SopReader({
                 <div
                   role="menu"
                   aria-label="Export options"
-                  className="animate-popover-in absolute right-0 top-full z-30 mt-1.5 min-w-[190px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
+                  className="origin-menu-tr absolute right-0 top-full z-30 mt-1.5 min-w-[190px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
                 >
                   <button
                     type="button"
@@ -730,16 +743,18 @@ export function SopReader({
             )}
 
             {canDelete && (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="h-9 px-3.5 text-sm"
-                onClick={() => setDeleteDialogOpen(true)}
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Delete</span>
-              </Button>
+              <div className="ml-1 border-l border-border pl-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  className="h-9 px-3.5 text-sm"
+                  onClick={() => setDeleteDialogOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Delete</span>
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -810,57 +825,30 @@ export function SopReader({
             <span>Updated {formatRelativeDate(sop.updated_at)}</span>
           </div>
 
-          {/* 3-Mode Experience Switcher */}
-          <div
-            role="tablist"
-            aria-label="SOP reading mode"
-            className="no-print inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "guided"}
-              onClick={() => setViewMode("guided")}
-              className={cn(
-                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                viewMode === "guided"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-              )}
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Guided</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "full"}
-              onClick={() => setViewMode("full")}
-              className={cn(
-                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                viewMode === "full"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-              )}
-            >
-              <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Full View</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "video"}
-              onClick={() => setViewMode("video")}
-              className={cn(
-                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                viewMode === "video"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-              )}
-            >
-              <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Watch Video</span>
-            </button>
+          {/* 3-Mode Experience Switcher (Gliding tap pill + obvious check & border) */}
+          <div className="no-print">
+            <SlidingPillTabs
+              ariaLabel="SOP reading mode"
+              value={viewMode}
+              onChange={setViewMode}
+              items={[
+                {
+                  id: "guided",
+                  label: "Guided",
+                  icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
+                {
+                  id: "full",
+                  label: "Full View",
+                  icon: <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
+                {
+                  id: "video",
+                  label: "Watch Video",
+                  icon: <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
+              ]}
+            />
           </div>
 
           {/* Open Flag Alert Banner for Managers/CEO */}
@@ -1033,7 +1021,18 @@ export function SopReader({
                           aria-label={`Copy link to Step ${stepNum}`}
                           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                         >
-                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <MorphIcon
+                            stateKey={copiedStepNum === stepNum ? "copied" : "link"}
+                          >
+                            {copiedStepNum === stepNum ? (
+                              <Check
+                                className="h-3.5 w-3.5 text-[var(--emerald-badge-text)]"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </MorphIcon>
                         </button>
                       </Tooltip>
                     </div>
@@ -1183,30 +1182,20 @@ export function SopReader({
                   <span>Current</span>
                 </span>
               ) : (
-                <Button
+                <ProgressActionButton
                   type="button"
-                  disabled={isAcknowledging}
+                  variant="default"
+                  isLoading={isAcknowledging}
+                  progressLabel="Recording..."
                   onClick={handleAcknowledge}
                 >
-                  {isAcknowledging ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span>Recording...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {ackIsStale
-                          ? `Re-acknowledge v${sop.current_version}`
-                          : "Mark as Read & Understood"}
-                      </span>
-                    </>
-                  )}
-                </Button>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {ackIsStale
+                      ? `Re-acknowledge v${sop.current_version}`
+                      : "Mark as Read & Understood"}
+                  </span>
+                </ProgressActionButton>
               )}
             </div>
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VISUAL_BLUEPRINT_IDS } from "@/lib/sops/platform-blueprints";
 
 const uuid = z.string().uuid("Invalid identifier.");
 
@@ -27,6 +28,7 @@ export const generateStepVisualSchema = z.object({
     .min(4, "Describe what UI screen or visual you want to generate.")
     .max(500, "Visual prompt must be 500 characters or fewer."),
   calloutHint: z.string().max(400).nullable().optional().default(null),
+  blueprint: z.enum(VISUAL_BLUEPRINT_IDS).optional().default("auto"),
 });
 
 export const createTrainingTrackSchema = z.object({
