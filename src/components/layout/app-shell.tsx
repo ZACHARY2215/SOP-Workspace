@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquare,
+  PlayCircle,
   Plus,
   Search,
   ShieldCheck,
@@ -25,6 +26,7 @@ import {
   NotificationInboxDialog,
   useWorkspaceNotifications,
 } from "@/components/layout/notification-bell";
+import { TourVideoModal } from "@/components/layout/tour-video-modal";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { NavLink } from "@/components/ui/nav-link";
 import { ThemeQuickToggle } from "@/components/ui/theme-toggle";
@@ -50,6 +52,7 @@ export function AppShell({ profile, children }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
   const { formatShortcut } = usePlatformShortcut();
@@ -394,6 +397,25 @@ export function AppShell({ profile, children }: AppShellProps) {
           )}
         </nav>
 
+        <div className="px-3 pb-2">
+          <button
+            type="button"
+            onClick={() => setTourOpen(true)}
+            className="flex w-full items-center justify-between whitespace-nowrap rounded-md bg-surface-elevated/80 px-3 py-2 text-xs font-medium text-foreground ring-1 ring-border/70 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <PlayCircle
+                className="h-4 w-4 shrink-0 text-accent-indigo"
+                aria-hidden="true"
+              />
+              <span>Watch 2-Min Tour</span>
+            </span>
+            <span className="rounded bg-[var(--indigo-badge-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--indigo-badge-text)]">
+              3D
+            </span>
+          </button>
+        </div>
+
         {/* Bottom Pinned Account Link + Quick Theme Toggle */}
         <div className="flex items-center gap-2 border-t border-border/70 p-3">
           <NavLink
@@ -596,9 +618,15 @@ export function AppShell({ profile, children }: AppShellProps) {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenTour={() => setTourOpen(true)}
         canCreate={canCreate}
         canManageTeam={showTeamLink}
         canAccessOps={canPublish}
+      />
+
+      <TourVideoModal
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
       />
 
       <KeyboardShortcutsDialog

@@ -476,3 +476,106 @@ If the image is completely unrelated or has no clear focal UI region to highligh
     ...(label ? { label } : {}),
   };
 }
+
+const stepVisualSvgResponseSchema = z.object({
+  svg: z.string().trim().min(40).max(60000),
+  calloutBox: z
+    .object({
+      x: z.number().min(0).max(1),
+      y: z.number().min(0).max(1),
+      w: z.number().min(0.03).max(1),
+      h: z.number().min(0.03).max(1),
+      label: z.string().trim().max(60).optional().default(""),
+    })
+    .nullable()
+    .optional()
+    .default(null),
+});
+
+function sanitizeGeneratedSvg(rawSvg: string): string {
+  let svg = rawSvg.trim();
+  const startIdx = svg.search(/<svg[\s>]/i);
+  const endIdx = svg.toLowerCase().lastIndexOf("</svg>");
+  if (startIdx === -1 || endIdx === -1) {
+    throw new Error("Generated visual did not return valid SVG markup.");
+  }
+  svg = svg.slice(startIdx, endIdx + 6);
+
+  // Strip potentially unsafe elements, event handlers, and external references
+  svg = svg
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/<(object|embed|image|use|audio|video|link|meta)\b[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "")
+    .replace(/https?:\/\/[^\s"'<>)]+/gi, "");
+
+  // Ensure crisp 1600x900 viewBox & explicit pixel dimensions for Canvas rasterization
+  if (!/viewBox\s*=/i.test(svg)) {
+    svg = svg.replace(/<svg\b/i, '<svg viewBox="0 0 1600 900"');
+  }
+  if (!/\bwidth\s*=/i.test(svg.slice(0, 220))) {
+    svg = svg.replace(/<svg\b/i, '<svg width="1600" height="900"');
+  }
+  if (!/\bxmlns\s*=/i.test(svg.slice(0, 240))) {
+    svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  return svg;
+}
+
+export async function generateStepVisualSvgWithGemini(params: {
+  stepTitle: string;
+  stepDescription: string;
+  visualPrompt: string;
+  calloutHint?: string | null;
+}): Promise<{ svg: string; calloutBox: StepCalloutBox | null }> {
+  const plainDesc = stripHtmlToPlainText(params.stepDescription).slice(0, 900);
+  const promptText = `You are a Senior UI Product Designer creating a super crisp, easy-to-read 16:9 (1600x900) application UI mockup illustration for an SOP training step so any beginner immediately recognizes the exact screen, menu, buttons, and layout.
+
+Step Title: "${params.stepTitle.trim()}"
+Step Instructions: "${plainDesc || "None provided"}"
+Requested Visual Description: "${params.visualPrompt.trim()}"
+Optional Spotlight Target Hint: "${params.calloutHint?.trim() || ""}"
+
+Design a realistic, faithful, uncluttered 1600x900 SVG mockup showing the described interface (e.g., Reddit, YouTube Studio, Billing Portal, Admin Dashboard, etc. — matching authentic layout conventions, dark/light surfaces, realistic cards, crisp sans-serif text via font-family="Inter, Arial, sans-serif", icons with simple paths/circles, and clearly legible buttons/tabs).
+
+STRICT OUTPUT RULES:
+1. Return valid JSON ONLY matching:
+{
+  "svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 1600 900\\" width=\\"1600\\" height=\\"900\\">...</svg>",
+  "calloutBox": { "x": 0.68, "y": 0.24, "w": 0.18, "h": 0.08, "label": "Click Create Post" }
+}
+2. Use ONLY pure self-contained SVG shapes (<rect>, <circle>, <path>, <line>, <text>, <tspan>, <g>, <defs>, <linearGradient>).
+3. NEVER use <image>, <foreignObject>, <script>, external URLs, or CSS animations.
+4. Keep text inside SVG well-spaced, high contrast, with zero overlapping labels. Keep total SVG under 25,000 characters.
+5. Set calloutBox (normalized 0..1 coordinates) around the main target button/area the teammate needs to look at, or null if not needed.`;
+
+  const rawJson = await callGeminiJson(promptText);
+  const parsed = stepVisualSvgResponseSchema.safeParse(rawJson);
+
+  if (!parsed.success) {
+    throw new Error("Could not generate a clean UI mockup for this prompt. Try describing the screen more simply.");
+  }
+
+  const cleanSvg = sanitizeGeneratedSvg(parsed.data.svg);
+  const rawBox = parsed.data.calloutBox;
+  let calloutBox: StepCalloutBox | null = null;
+  if (rawBox) {
+    const x = Math.max(0.02, Math.min(0.88, rawBox.x));
+    const y = Math.max(0.02, Math.min(0.88, rawBox.y));
+    const w = Math.max(0.05, Math.min(1 - x - 0.01, rawBox.w));
+    const h = Math.max(0.05, Math.min(1 - y - 0.01, rawBox.h));
+    const label = (rawBox.label || "").trim().slice(0, 60);
+    calloutBox = {
+      x: Number(x.toFixed(4)),
+      y: Number(y.toFixed(4)),
+      w: Number(w.toFixed(4)),
+      h: Number(h.toFixed(4)),
+      ...(label ? { label } : {}),
+    };
+  }
+
+  return { svg: cleanSvg, calloutBox };
+}

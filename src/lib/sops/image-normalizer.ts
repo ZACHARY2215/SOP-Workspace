@@ -142,3 +142,68 @@ export async function normalizeSopScreenshot(
     };
   }
 }
+
+/**
+ * Converts a sanitized 1600x900 AI-generated SVG UI mockup into a crisp WebP
+ * File ready for Supabase Storage and video walkthrough rendering.
+ */
+export async function svgMarkupToWebpFile(
+  svgMarkup: string,
+  fileStem = "ai-visual"
+): Promise<NormalizedScreenshotResult> {
+  const svgBlob = new Blob([svgMarkup], {
+    type: "image/svg+xml;charset=utf-8",
+  });
+  const svgUrl = URL.createObjectURL(svgBlob);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not render AI SVG visual."));
+      el.src = svgUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = TARGET_WIDTH;
+    canvas.height = TARGET_HEIGHT;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas context is unavailable.");
+    }
+
+    ctx.fillStyle = "#12141B";
+    ctx.fillRect(0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+    ctx.drawImage(img, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+
+    const webpBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/webp", 0.92);
+    });
+
+    if (!webpBlob) {
+      throw new Error("Unable to encode AI visual as WebP.");
+    }
+
+    const safeStem =
+      fileStem
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 48) || "ai-visual";
+
+    const file = new File([webpBlob], `${safeStem}.webp`, {
+      type: "image/webp",
+      lastModified: Date.now(),
+    });
+
+    return {
+      file,
+      previewUrl: URL.createObjectURL(file),
+      width: TARGET_WIDTH,
+      height: TARGET_HEIGHT,
+      wasNormalized: true,
+    };
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+}

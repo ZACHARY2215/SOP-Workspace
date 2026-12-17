@@ -13,9 +13,20 @@ export const askWorkspaceAiSchema = z.object({
 export const autoSpotlightStepSchema = z.object({
   stepTitle: z.string().trim().min(1, "Step title is required.").max(200),
   stepDescription: z.string().max(12000).optional().default(""),
-  calloutHint: z.string().max(200).nullable().optional().default(null),
+  calloutHint: z.string().max(400).nullable().optional().default(null),
   imageBase64: z.string().min(20, "Image payload is missing.").max(7_500_000),
   mimeType: z.enum(["image/webp", "image/png", "image/jpeg"]),
+});
+
+export const generateStepVisualSchema = z.object({
+  stepTitle: z.string().trim().min(1, "Add a step title first.").max(200),
+  stepDescription: z.string().max(12000).optional().default(""),
+  visualPrompt: z
+    .string()
+    .trim()
+    .min(4, "Describe what UI screen or visual you want to generate.")
+    .max(500, "Visual prompt must be 500 characters or fewer."),
+  calloutHint: z.string().max(400).nullable().optional().default(null),
 });
 
 export const createTrainingTrackSchema = z.object({

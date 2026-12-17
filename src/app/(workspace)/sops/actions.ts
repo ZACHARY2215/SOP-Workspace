@@ -19,6 +19,7 @@ import {
   detectStepSpotlightWithGemini,
   generateQuizFromSopWithGemini,
   generateSopProposalWithGemini,
+  generateStepVisualSvgWithGemini,
   type AskWorkspaceAiResult,
   type GeneratedQuizItem,
   type GeneratedSopProposal,
@@ -55,6 +56,7 @@ import {
 import {
   askWorkspaceAiSchema,
   autoSpotlightStepSchema,
+  generateStepVisualSchema,
 } from "@/lib/validations/workspace-features";
 
 async function getAuthorizedSession() {
@@ -1120,6 +1122,46 @@ export async function autoSpotlightStepAction(rawPayload: {
         err instanceof Error
           ? err.message
           : "Unable to detect spotlight region on this screenshot.",
+    };
+  }
+}
+
+export async function generateAiStepVisualAction(rawPayload: {
+  stepTitle: string;
+  stepDescription?: string;
+  visualPrompt: string;
+  calloutHint?: string | null;
+}): Promise<{
+  svg?: string;
+  calloutBox?: StepCalloutBox | null;
+  error?: string;
+}> {
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const parsed = generateStepVisualSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Describe what UI visual or screen you want to generate.",
+    };
+  }
+
+  try {
+    const result = await generateStepVisualSvgWithGemini({
+      stepTitle: parsed.data.stepTitle,
+      stepDescription: parsed.data.stepDescription,
+      visualPrompt: parsed.data.visualPrompt,
+      calloutHint: parsed.data.calloutHint,
+    });
+    return { svg: result.svg, calloutBox: result.calloutBox };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Unable to generate UI visual right now.",
     };
   }
 }

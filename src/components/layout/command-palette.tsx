@@ -13,6 +13,7 @@ import {
   Loader2,
   MessageSquare,
   Moon,
+  PlayCircle,
   Plus,
   Search,
   ShieldCheck,
@@ -46,6 +47,7 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   onOpenShortcuts: () => void;
+  onOpenTour?: () => void;
   canCreate: boolean;
   canManageTeam: boolean;
   canAccessOps?: boolean;
@@ -67,6 +69,7 @@ export function CommandPalette({
   open,
   onClose,
   onOpenShortcuts,
+  onOpenTour,
   canCreate,
   canManageTeam,
   canAccessOps = false,
@@ -321,6 +324,21 @@ export function CommandPalette({
           onOpenShortcuts();
         },
       },
+      ...(onOpenTour
+        ? [
+            {
+              id: "action-tour",
+              label: "Watch 2-Min Product Tour",
+              subtitle: "3D animated overview",
+              group: "Actions" as const,
+              icon: PlayCircle,
+              onSelect: () => {
+                onClose();
+                onOpenTour();
+              },
+            },
+          ]
+        : []),
       {
         id: "action-theme",
         label:
@@ -389,6 +407,7 @@ export function CommandPalette({
     categories,
     onClose,
     onOpenShortcuts,
+    onOpenTour,
     query,
     resolvedTheme,
     router,

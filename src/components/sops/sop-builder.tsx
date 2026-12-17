@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import {
   autoSpotlightStepAction,
+  generateAiStepVisualAction,
   saveSopAction,
 } from "@/app/(workspace)/sops/actions";
 import { AiSopWizard } from "@/components/sops/ai-sop-wizard";
@@ -35,7 +36,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
 import { useErrorShake } from "@/lib/hooks/use-shake";
 import type { GeneratedSopProposal } from "@/lib/sops/ai-generator";
-import { normalizeSopScreenshot } from "@/lib/sops/image-normalizer";
+import {
+  normalizeSopScreenshot,
+  svgMarkupToWebpFile,
+} from "@/lib/sops/image-normalizer";
 import type { LoadedSop } from "@/lib/sops/queries";
 import {
   SOP_STARTER_TEMPLATES,
@@ -124,6 +128,9 @@ export function SopBuilder({
   const [savingStatus, setSavingStatus] = useState<SopStatus | null>(null);
   const [saveStage, setSaveStage] = useState<string>("");
   const [autoSpotlightingStepId, setAutoSpotlightingStepId] = useState<
+    string | null
+  >(null);
+  const [generatingVisualStepId, setGeneratingVisualStepId] = useState<
     string | null
   >(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
@@ -403,6 +410,68 @@ export function SopBuilder({
 
     if (shouldAutoSpotlight && normalized.file.type !== "image/gif") {
       void handleAutoSpotlight(stepId, normalized.file, true);
+    }
+  };
+
+  const handleGenerateVisual = async (
+    stepId: string,
+    visualPrompt: string
+  ) => {
+    const targetStep = stepsRef.current.find((s) => s.id === stepId);
+    if (!targetStep) return;
+
+    setGeneratingVisualStepId(stepId);
+    try {
+      const response = await generateAiStepVisualAction({
+        stepTitle: targetStep.title.trim() || "SOP step visual",
+        stepDescription: targetStep.description,
+        visualPrompt: visualPrompt.trim(),
+        calloutHint:
+          targetStep.suggestedCalloutLabel?.trim() ||
+          targetStep.imageHint?.trim() ||
+          null,
+      });
+
+      if (response.error || !response.svg) {
+        toast.error(
+          response.error ?? "Could not generate an AI UI visual for this step."
+        );
+        return;
+      }
+
+      const webpResult = await svgMarkupToWebpFile(
+        response.svg,
+        targetStep.title || "ai-ui-visual"
+      );
+      objectUrlsRef.current.add(webpResult.previewUrl);
+      setIsDirty(true);
+
+      setSteps((prev) =>
+        prev.map((step) => {
+          if (step.id !== stepId) return step;
+          revokeIfBlobUrl(step.previewUrl);
+          return {
+            ...step,
+            previewUrl: webpResult.previewUrl,
+            pendingFile: webpResult.file,
+            calloutBox: response.calloutBox ?? step.calloutBox,
+          };
+        })
+      );
+
+      toast.success(
+        response.calloutBox
+          ? "Generated 16:9 UI mockup + spotlight box"
+          : "Generated 16:9 UI mockup"
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to rasterize generated UI visual."
+      );
+    } finally {
+      setGeneratingVisualStepId((prev) => (prev === stepId ? null : prev));
     }
   };
 
@@ -1124,6 +1193,7 @@ export function SopBuilder({
                 disabled={isSaving}
                 geminiConfigured={geminiConfigured}
                 isAutoSpotlighting={autoSpotlightingStepId === step.id}
+                isGeneratingVisual={generatingVisualStepId === step.id}
                 showImageCoachmark={tourStep === 2 && index === 0}
                 onCoachmarkNext={advanceTour}
                 onCoachmarkSkip={finishTour}
@@ -1141,6 +1211,9 @@ export function SopBuilder({
                   handleUpdateCalloutBox(step.id, box)
                 }
                 onAutoSpotlight={() => void handleAutoSpotlight(step.id)}
+                onGenerateVisual={(prompt) =>
+                  handleGenerateVisual(step.id, prompt)
+                }
                 onSelectImage={(file) => handleSelectImage(step.id, file)}
                 onRemoveImage={() => handleRemoveImage(step.id)}
                 onMoveUp={() => handleMoveStep(index, -1)}

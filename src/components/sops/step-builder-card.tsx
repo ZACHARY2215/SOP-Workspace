@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -49,6 +50,7 @@ interface StepBuilderCardProps {
   disabled?: boolean;
   geminiConfigured?: boolean;
   isAutoSpotlighting?: boolean;
+  isGeneratingVisual?: boolean;
   showImageCoachmark?: boolean;
   onCoachmarkNext?: () => void;
   onCoachmarkSkip?: () => void;
@@ -58,6 +60,7 @@ interface StepBuilderCardProps {
   onChangeNarration: (value: string) => void;
   onChangeCalloutBox: (box: StepCalloutBox | null) => void;
   onAutoSpotlight?: () => void;
+  onGenerateVisual?: (visualPrompt: string) => Promise<void> | void;
   onSelectImage: (file: File) => Promise<void> | void;
   onRemoveImage: () => void;
   onMoveUp: () => void;
@@ -73,6 +76,7 @@ export function StepBuilderCard({
   disabled = false,
   geminiConfigured = false,
   isAutoSpotlighting = false,
+  isGeneratingVisual = false,
   showImageCoachmark = false,
   onCoachmarkNext,
   onCoachmarkSkip,
@@ -82,6 +86,7 @@ export function StepBuilderCard({
   onChangeNarration,
   onChangeCalloutBox,
   onAutoSpotlight,
+  onGenerateVisual,
   onSelectImage,
   onRemoveImage,
   onMoveUp,
@@ -103,6 +108,33 @@ export function StepBuilderCard({
   const [narrationOpen, setNarrationOpen] = useState(
     Boolean(step.narrationScript?.trim())
   );
+  const [aiVisualOpen, setAiVisualOpen] = useState(false);
+  const [aiVisualPrompt, setAiVisualPrompt] = useState(
+    () => step.imageHint?.trim() || step.title.trim() || ""
+  );
+
+  const handleOpenAiVisual = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (!aiVisualPrompt.trim()) {
+      setAiVisualPrompt(step.imageHint?.trim() || step.title.trim() || "");
+    }
+    setAiVisualOpen((prev) => !prev);
+  };
+
+  const handleTriggerGenerateVisual = async (event?: React.SyntheticEvent) => {
+    event?.stopPropagation();
+    if (!onGenerateVisual) return;
+    const promptToUse =
+      aiVisualPrompt.trim() || step.imageHint?.trim() || step.title.trim();
+    if (promptToUse.length < 4) {
+      toast.error(
+        "Enter at least 4 characters describing the screen or UI visual."
+      );
+      return;
+    }
+    await onGenerateVisual(promptToUse);
+    setAiVisualOpen(false);
+  };
 
   const validateAndSelectFile = async (file: File) => {
     if (!isAllowedImageType(file.type)) {
@@ -437,6 +469,27 @@ export function StepBuilderCard({
                     </button>
                   )}
 
+                {geminiConfigured && onGenerateVisual && (
+                  <button
+                    type="button"
+                    disabled={disabled || isGeneratingVisual}
+                    onClick={handleOpenAiVisual}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-surface px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+                  >
+                    {isGeneratingVisual ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Wand2 className="h-3.5 w-3.5 text-accent-indigo" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isGeneratingVisual ? "Generating..." : "Regenerate AI Visual"}
+                    </span>
+                  </button>
+                )}
+
                 {step.calloutBox && (
                   <>
                     <Input
@@ -531,11 +584,37 @@ export function StepBuilderCard({
                 <p className="text-sm font-medium text-foreground">
                   {step.imageHint}
                 </p>
-                <div className="pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft)]">
                     <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Click to replace placeholder</span>
                   </span>
+
+                  {geminiConfigured && onGenerateVisual && (
+                    <button
+                      type="button"
+                      disabled={disabled || isGeneratingVisual}
+                      onClick={handleOpenAiVisual}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-surface px-3 py-1.5 text-xs font-medium text-foreground ring-1 ring-border shadow-[0_1px_2px_var(--shadow-color-soft)] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+                    >
+                      {isGeneratingVisual ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin text-accent-indigo"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Wand2
+                          className="h-3.5 w-3.5 text-accent-indigo"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {isGeneratingVisual
+                          ? "Creating mockup..."
+                          : "Generate Visual with AI"}
+                      </span>
+                    </button>
+                  )}
                 </div>
                 <p className="text-[11px] text-muted-foreground">
                   Any size screenshot auto-fits cleanly to 16:9 · Drop or press{" "}
@@ -545,9 +624,13 @@ export function StepBuilderCard({
                 </p>
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <p className="text-sm font-medium text-foreground">
-                  {isNormalizingImage ? "Auto-fitting to 16:9..." : "Add step visual"}
+                  {isNormalizingImage
+                    ? "Auto-fitting to 16:9..."
+                    : isGeneratingVisual
+                      ? "Creating 16:9 AI UI mockup..."
+                      : "Add step visual"}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Click to upload, drag &amp; drop, or paste with{" "}
@@ -556,8 +639,88 @@ export function StepBuilderCard({
                   </kbd>{" "}
                   (auto-fits to 16:9)
                 </p>
+                {geminiConfigured && onGenerateVisual && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      disabled={disabled || isGeneratingVisual}
+                      onClick={handleOpenAiVisual}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-surface px-3 py-1.5 text-xs font-medium text-foreground ring-1 ring-border shadow-[0_1px_2px_var(--shadow-color-soft)] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+                    >
+                      {isGeneratingVisual ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin text-accent-indigo"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Wand2
+                          className="h-3.5 w-3.5 text-accent-indigo"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {isGeneratingVisual
+                          ? "Generating AI visual..."
+                          : "Generate Visual with AI"}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
+          </div>
+        )}
+
+        {aiVisualOpen && geminiConfigured && onGenerateVisual && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-surface-elevated p-3 ring-1 ring-border"
+          >
+            <Input
+              type="text"
+              value={aiVisualPrompt}
+              disabled={disabled || isGeneratingVisual}
+              maxLength={500}
+              onChange={(e) => setAiVisualPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleTriggerGenerateVisual(e);
+                }
+              }}
+              placeholder="Describe screen mockup (e.g., YouTube Studio upload dialog showing Visibility tab)..."
+              aria-label="Describe UI visual to generate"
+              className="h-8 flex-1 min-w-[220px] bg-background text-xs"
+            />
+            <button
+              type="button"
+              disabled={disabled || isGeneratingVisual}
+              onClick={(e) => void handleTriggerGenerateVisual(e)}
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+            >
+              {isGeneratingVisual ? (
+                <>
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                  <span>Generating...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Generate</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={isGeneratingVisual}
+              onClick={() => setAiVisualOpen(false)}
+              className="inline-flex h-8 items-center whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Cancel
+            </button>
           </div>
         )}
 
