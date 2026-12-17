@@ -45,6 +45,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import {
   canCreateOrEditSop,
   canDeleteSop,
+  canEditSopRecord,
   formatRelativeDate,
 } from "@/lib/auth/permissions";
 import type { SopStatus, UserRole } from "@/lib/types/database";
@@ -528,7 +529,18 @@ export function DashboardFeed({
   };
 
   const renderSopRow = (sop: DashboardSop, showCategoryBadge: boolean) => {
-    const showDelete = canDeleteSop(userRole, sop.created_by, currentUserId);
+    const showDelete = canDeleteSop(
+      userRole,
+      sop.created_by,
+      currentUserId,
+      sop.status
+    );
+    const canEditRow = canEditSopRecord(
+      userRole,
+      sop.status,
+      sop.created_by,
+      currentUserId
+    );
     const isBookmarked = bookmarkedIdSet.has(sop.id);
     const isMenuOpen = openMenuSopId === sop.id;
     const isDuplicatingThis = duplicatingSopId === sop.id;
@@ -694,7 +706,7 @@ export function DashboardFeed({
             </button>
           </Tooltip>
 
-          {canCreateOrEdit && (
+          {canEditRow && (
             <div className="relative flex items-center gap-1" data-sop-row-menu>
               <Tooltip content="Edit SOP">
                 <Link
@@ -743,44 +755,48 @@ export function DashboardFeed({
                     <span>Edit SOP</span>
                   </Link>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isPinningThis}
-                    onClick={() => {
-                      setOpenMenuSopId(null);
-                      void handleTogglePin(sop);
-                    }}
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer disabled:opacity-50"
-                  >
-                    <Pin
-                      className={cn(
-                        "h-3.5 w-3.5",
-                        sop.is_pinned
-                          ? "text-accent-indigo"
-                          : "text-muted-foreground"
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span>{sop.is_pinned ? "Unpin SOP" : "Pin to top"}</span>
-                  </button>
+                  {canCreateOrEdit && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isPinningThis}
+                        onClick={() => {
+                          setOpenMenuSopId(null);
+                          void handleTogglePin(sop);
+                        }}
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer disabled:opacity-50"
+                      >
+                        <Pin
+                          className={cn(
+                            "h-3.5 w-3.5",
+                            sop.is_pinned
+                              ? "text-accent-indigo"
+                              : "text-muted-foreground"
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span>{sop.is_pinned ? "Unpin SOP" : "Pin to top"}</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isDuplicatingThis}
-                    onClick={() => {
-                      setOpenMenuSopId(null);
-                      void handleDuplicate(sop);
-                    }}
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer disabled:opacity-50"
-                  >
-                    <Copy
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span>Duplicate as draft</span>
-                  </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isDuplicatingThis}
+                        onClick={() => {
+                          setOpenMenuSopId(null);
+                          void handleDuplicate(sop);
+                        }}
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer disabled:opacity-50"
+                      >
+                        <Copy
+                          className="h-3.5 w-3.5 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Duplicate as draft</span>
+                      </button>
+                    </>
+                  )}
 
                   <button
                     type="button"

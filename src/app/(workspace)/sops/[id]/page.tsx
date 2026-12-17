@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SopReader } from "@/components/sops/sop-reader";
-import { canCreateOrEditSop, canDeleteSop } from "@/lib/auth/permissions";
+import { canDeleteSop, canEditSopRecord } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
 import {
   getSopWithSignedImages,
@@ -16,8 +16,8 @@ export async function generateMetadata({
   params,
 }: SopPageProps): Promise<Metadata> {
   const { id } = await params;
-  const { profile } = await requireAuthenticatedProfile();
-  const sop = await getSopWithSignedImages(id, profile.role);
+  const { userId, profile } = await requireAuthenticatedProfile();
+  const sop = await getSopWithSignedImages(id, profile.role, userId);
 
   if (!sop) {
     return { title: "SOP Not Found" };
@@ -32,25 +32,41 @@ export async function generateMetadata({
 export default async function SopPage({ params }: SopPageProps) {
   const { id } = await params;
   const { userId, profile } = await requireAuthenticatedProfile();
-  const sop = await getSopWithSignedImages(id, profile.role);
+  const sop = await getSopWithSignedImages(id, profile.role, userId);
 
   if (!sop) {
     notFound();
   }
 
+  const canEdit = canEditSopRecord(
+    profile.role,
+    sop.status,
+    sop.created_by,
+    userId
+  );
+  const canDelete = canDeleteSop(
+    profile.role,
+    sop.created_by,
+    userId,
+    sop.status
+  );
+
   const extras = await getSopWorkspaceExtras(
     id,
     userId,
     profile.role,
-    sop.current_version
+    sop.current_version,
+    canEdit
   );
 
   return (
     <SopReader
       sop={sop}
       extras={extras}
-      canEdit={canCreateOrEditSop(profile.role)}
-      canDelete={canDeleteSop(profile.role, sop.created_by, userId)}
+      canEdit={canEdit}
+      canDelete={canDelete}
+      userRole={profile.role}
+      userDisplayName={profile.full_name?.trim() || profile.email || ""}
     />
   );
 }

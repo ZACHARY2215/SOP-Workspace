@@ -2,13 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
-import { canCreateOrEditSop } from "@/lib/auth/permissions";
+import {
+  canAuthorDraftSop,
+  canCreateOrEditSop,
+  canEditSopRecord,
+  canPublishSop,
+} from "@/lib/auth/permissions";
 import {
   CACHE_TAGS,
   invalidateWorkspaceTags,
 } from "@/lib/cache/workspace-cache";
 import { createWorkspaceNotifications } from "@/lib/notifications/emit";
+import {
+  generateQuizFromSopWithGemini,
+  generateSopProposalWithGemini,
+  type GeneratedQuizItem,
+  type GeneratedSopProposal,
+} from "@/lib/sops/ai-generator";
 import { normalizeStepHtml, sanitizeStepHtml } from "@/lib/sops/rich-text";
+import {
+  createAdminClient,
+  isServiceRoleConfigured,
+} from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type {
   SopStatus,
@@ -18,9 +33,12 @@ import type {
 import {
   acknowledgeSopSchema,
   flagSopStepSchema,
+  generateAiQuizSchema,
+  generateAiSopSchema,
   resolveSopFlagSchema,
   restoreSopVersionSchema,
   saveSopSchema,
+  submitQuizAttemptSchema,
   toggleSopBookmarkSchema,
   toggleSopPinSchema,
   toggleSopStatusSchema,
@@ -68,13 +86,24 @@ export async function saveSopAction(
   const auth = await getAuthorizedSession();
   if ("error" in auth) return { error: auth.error };
 
-  if (!canCreateOrEditSop(auth.role)) {
-    return { error: "Only Managers and CEOs can create or edit SOPs." };
+  if (!canAuthorDraftSop(auth.role)) {
+    return { error: "You do not have permission to author SOPs." };
   }
 
-  const { supabase, userId } = auth;
-  const { sopId, isEdit, title, categoryId, status, changeNote, steps } =
-    parsed.data;
+  const { supabase, userId, role } = auth;
+  const {
+    sopId,
+    isEdit,
+    title,
+    categoryId,
+    status,
+    changeNote,
+    steps,
+    quizQuestions,
+  } = parsed.data;
+
+  // Workers can create & submit Drafts for Manager/CEO approval; never publish directly
+  const effectiveStatus: SopStatus = canPublishSop(role) ? status : "draft";
 
   const sanitizedSteps = steps.map((step, index) => ({
     id: step.id,
@@ -83,6 +112,9 @@ export async function saveSopAction(
     title: step.title,
     description: sanitizeStepHtml(normalizeStepHtml(step.description)) || null,
     image_path: step.imagePath ?? null,
+    image_hint: step.imageHint?.trim() || null,
+    narration_script: step.narrationScript?.trim() || null,
+    callout_box: step.calloutBox ?? null,
   }));
 
   const snapshotPayload: SopVersionStepSnapshot[] = sanitizedSteps.map(
@@ -92,15 +124,35 @@ export async function saveSopAction(
       title: step.title,
       description: step.description,
       image_path: step.image_path,
+      image_hint: step.image_hint,
+      narration_script: step.narration_script,
+      callout_box: step.callout_box,
     })
   );
+
+  const quizRowsPayload = quizQuestions.map((q, index) => ({
+    id: q.id,
+    sop_id: sopId,
+    question_order: index,
+    question: q.question.trim(),
+    options: q.options.map((o) => o.trim()),
+    correct_index: Math.min(q.correctIndex, Math.max(0, q.options.length - 1)),
+    explanation: q.explanation?.trim() || null,
+  }));
+
+  const syncQuizQuestions = async () => {
+    await supabase.from("sop_quiz_questions").delete().eq("sop_id", sopId);
+    if (quizRowsPayload.length > 0) {
+      await supabase.from("sop_quiz_questions").insert(quizRowsPayload);
+    }
+  };
 
   if (!isEdit) {
     const { error: insertSopError } = await supabase.from("sops").insert({
       id: sopId,
       title,
       category_id: categoryId,
-      status,
+      status: effectiveStatus,
       created_by: userId,
       current_version: 1,
     });
@@ -119,36 +171,90 @@ export async function saveSopAction(
     }
 
     await Promise.all([
+      syncQuizQuestions(),
       supabase.from("sop_versions").insert({
         sop_id: sopId,
         version_number: 1,
         title,
         category_id: categoryId,
-        status,
+        status: effectiveStatus,
         steps_snapshot: snapshotPayload,
         created_by: userId,
-        change_note: changeNote || "Initial version",
+        change_note:
+          changeNote ||
+          (role === "worker" ? "Worker draft submission" : "Initial version"),
       }),
       recordAuditEvent({
         actorId: userId,
         action: "sop.created",
         entityType: "sop",
         entityId: sopId,
-        summary: `Created SOP "${title}" (${status})`,
-        metadata: { status, version: 1, stepCount: steps.length },
+        summary: `Created SOP "${title}" (${effectiveStatus})`,
+        metadata: {
+          status: effectiveStatus,
+          version: 1,
+          stepCount: steps.length,
+          quizCount: quizRowsPayload.length,
+        },
       }),
     ]);
+
+    // Notify Managers & CEO when a Worker submits a Draft proposal
+    if (role === "worker") {
+      const readerClient = isServiceRoleConfigured()
+        ? createAdminClient()
+        : supabase;
+      const [{ data: managers }, { data: authorProfile }] = await Promise.all([
+        readerClient
+          .from("profiles")
+          .select("id")
+          .in("role", ["manager", "ceo"])
+          .eq("account_status", "active")
+          .neq("id", userId),
+        supabase
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", userId)
+          .maybeSingle(),
+      ]);
+
+      const authorName =
+        authorProfile?.full_name?.trim() ||
+        authorProfile?.email?.trim() ||
+        "A teammate";
+
+      if (managers && managers.length > 0) {
+        await createWorkspaceNotifications(
+          managers.map((m) => ({
+            userId: m.id,
+            actorId: userId,
+            type: "sop_updated",
+            title: `New SOP draft submitted by ${authorName}`,
+            body: `Review "${title}" and publish when ready.`,
+            href: `/sops/${sopId}`,
+          }))
+        );
+      }
+    }
   } else {
     const [{ data: currentSop }, { data: existingSteps }] = await Promise.all([
       supabase
         .from("sops")
-        .select("id, current_version")
+        .select("id, status, created_by, current_version")
         .eq("id", sopId)
         .maybeSingle(),
       supabase.from("sop_steps").select("id").eq("sop_id", sopId),
     ]);
 
-    if (!currentSop) {
+    if (
+      !currentSop ||
+      !canEditSopRecord(
+        role,
+        currentSop.status as SopStatus,
+        currentSop.created_by,
+        userId
+      )
+    ) {
       return {
         error: "SOP not found or you do not have permission to edit it.",
       };
@@ -161,7 +267,7 @@ export async function saveSopAction(
       .update({
         title,
         category_id: categoryId,
-        status,
+        status: effectiveStatus,
         current_version: nextVersion,
       })
       .eq("id", sopId);
@@ -184,7 +290,7 @@ export async function saveSopAction(
       .filter((id) => !retainedIds.has(id));
 
     const [{ data: priorAcks }] = await Promise.all([
-      status === "published"
+      effectiveStatus === "published"
         ? supabase
             .from("sop_acknowledgments")
             .select("user_id")
@@ -198,12 +304,13 @@ export async function saveSopAction(
             .eq("sop_id", sopId)
             .in("id", staleIds)
         : Promise.resolve({ error: null }),
+      syncQuizQuestions(),
       supabase.from("sop_versions").insert({
         sop_id: sopId,
         version_number: nextVersion,
         title,
         category_id: categoryId,
-        status,
+        status: effectiveStatus,
         steps_snapshot: snapshotPayload,
         created_by: userId,
         change_note: changeNote || `Updated to v${nextVersion}`,
@@ -213,8 +320,13 @@ export async function saveSopAction(
         action: "sop.updated",
         entityType: "sop",
         entityId: sopId,
-        summary: `Updated SOP "${title}" to v${nextVersion} (${status})`,
-        metadata: { status, version: nextVersion, stepCount: steps.length },
+        summary: `Updated SOP "${title}" to v${nextVersion} (${effectiveStatus})`,
+        metadata: {
+          status: effectiveStatus,
+          version: nextVersion,
+          stepCount: steps.length,
+          quizCount: quizRowsPayload.length,
+        },
       }),
     ]);
 
@@ -867,4 +979,211 @@ export async function toggleSopBookmarkAction(
   revalidatePath("/");
   revalidatePath(`/sops/${parsed.data.sopId}`);
   return { isBookmarked: parsed.data.isBookmarked };
+}
+
+export async function generateAiSopProposalAction(rawPayload: {
+  instructions: string;
+  availableCategories: { id: string; name: string }[];
+}): Promise<{ proposal?: GeneratedSopProposal; error?: string }> {
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const parsed = generateAiSopSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Describe what your SOP needs to cover.",
+    };
+  }
+
+  try {
+    const proposal = await generateSopProposalWithGemini({
+      instructions: parsed.data.instructions,
+      availableCategories: parsed.data.availableCategories,
+    });
+    return { proposal };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Unable to generate SOP proposal right now.",
+    };
+  }
+}
+
+export async function generateAiQuizAction(rawPayload: {
+  title: string;
+  steps: { title: string; description: string }[];
+}): Promise<{ quiz?: GeneratedQuizItem[]; error?: string }> {
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const parsed = generateAiQuizSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Add a title and at least one step before generating a quiz.",
+    };
+  }
+
+  try {
+    const quiz = await generateQuizFromSopWithGemini({
+      title: parsed.data.title,
+      steps: parsed.data.steps,
+    });
+    return { quiz };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Unable to generate quiz questions right now.",
+    };
+  }
+}
+
+export interface QuizSubmissionResult {
+  score?: number;
+  totalQuestions?: number;
+  passed?: boolean;
+  attemptNumber?: number;
+  questionResults?: {
+    questionId: string;
+    correct: boolean;
+    explanation: string | null;
+  }[];
+  error?: string;
+}
+
+export async function submitQuizAttemptAction(rawPayload: {
+  sopId: string;
+  enteredName: string;
+  answers: number[];
+}): Promise<QuizSubmissionResult> {
+  const parsed = submitQuizAttemptSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Enter your name and answer all questions.",
+    };
+  }
+
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const { supabase, userId } = auth;
+  const { sopId, enteredName, answers } = parsed.data;
+
+  const [{ data: sopRow }, { data: questions }] = await Promise.all([
+    supabase
+      .from("sops")
+      .select("id, title, current_version")
+      .eq("id", sopId)
+      .maybeSingle(),
+    supabase
+      .from("sop_quiz_questions")
+      .select("id, correct_index, explanation")
+      .eq("sop_id", sopId)
+      .order("question_order", { ascending: true }),
+  ]);
+
+  if (!sopRow) {
+    return { error: "SOP not found." };
+  }
+
+  const orderedQuestions = questions ?? [];
+  if (orderedQuestions.length === 0) {
+    return { error: "This SOP does not have a Knowledge Check quiz yet." };
+  }
+
+  if (answers.length < orderedQuestions.length) {
+    return { error: "Please answer every question before submitting." };
+  }
+
+  const currentVersion = sopRow.current_version ?? 1;
+
+  const { count: priorAttemptCount } = await supabase
+    .from("sop_quiz_attempts")
+    .select("*", { count: "exact", head: true })
+    .eq("sop_id", sopId)
+    .eq("user_id", userId)
+    .eq("sop_version", currentVersion);
+
+  let score = 0;
+  const questionResults = orderedQuestions.map((q, index) => {
+    const isCorrect = answers[index] === q.correct_index;
+    if (isCorrect) score += 1;
+    return {
+      questionId: q.id,
+      correct: isCorrect,
+      explanation: q.explanation ?? null,
+    };
+  });
+
+  const totalQuestions = orderedQuestions.length;
+  const passed = score === totalQuestions; // 100% required to verify full understanding
+  const attemptNumber = (priorAttemptCount ?? 0) + 1;
+
+  const { error: insertError } = await supabase
+    .from("sop_quiz_attempts")
+    .insert({
+      sop_id: sopId,
+      sop_version: currentVersion,
+      user_id: userId,
+      entered_name: enteredName,
+      score,
+      total_questions: totalQuestions,
+      passed,
+      attempt_number: attemptNumber,
+      answers: answers.slice(0, totalQuestions),
+    });
+
+  if (insertError) {
+    return { error: insertError.message };
+  }
+
+  // Passing 100% automatically records the user's SOP read acknowledgment
+  if (passed) {
+    await supabase.from("sop_acknowledgments").upsert(
+      {
+        sop_id: sopId,
+        user_id: userId,
+        acknowledged_version: currentVersion,
+        acknowledged_at: new Date().toISOString(),
+      },
+      { onConflict: "sop_id,user_id" }
+    );
+  }
+
+  await recordAuditEvent({
+    actorId: userId,
+    action: passed ? "sop.quiz_passed" : "sop.quiz_attempted",
+    entityType: "sop",
+    entityId: sopId,
+    summary: `${enteredName} scored ${score}/${totalQuestions} on "${sopRow.title}" (attempt #${attemptNumber})`,
+    metadata: {
+      enteredName,
+      score,
+      totalQuestions,
+      passed,
+      attemptNumber,
+      version: currentVersion,
+    },
+  });
+
+  invalidateWorkspaceTags([CACHE_TAGS.sops, CACHE_TAGS.acks]);
+  revalidatePath("/");
+  revalidatePath(`/sops/${sopId}`);
+
+  return {
+    score,
+    totalQuestions,
+    passed,
+    attemptNumber,
+    questionResults,
+  };
 }

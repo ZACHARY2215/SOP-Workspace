@@ -10,11 +10,17 @@ import {
   Loader2,
   Plus,
   Sparkles,
+  Wand2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { saveSopAction } from "@/app/(workspace)/sops/actions";
+import { AiSopWizard } from "@/components/sops/ai-sop-wizard";
 import { CreateCategoryDialog } from "@/components/sops/create-category-dialog";
+import {
+  QuizBuilderSection,
+  type EditableQuizQuestion,
+} from "@/components/sops/quiz-builder-section";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import {
   StepBuilderCard,
@@ -25,13 +31,15 @@ import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
 import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
 import { useErrorShake } from "@/lib/hooks/use-shake";
+import type { GeneratedSopProposal } from "@/lib/sops/ai-generator";
+import { normalizeSopScreenshot } from "@/lib/sops/image-normalizer";
 import type { LoadedSop } from "@/lib/sops/queries";
 import {
   SOP_STARTER_TEMPLATES,
   type SopStarterTemplate,
 } from "@/lib/sops/templates";
 import { createClient } from "@/lib/supabase/client";
-import type { Category, SopStatus } from "@/lib/types/database";
+import type { Category, SopStatus, StepCalloutBox } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 import {
   getExtensionForMimeType,
@@ -43,6 +51,8 @@ const BUILDER_TOUR_KEY = "sop_builder_tour_done";
 interface SopBuilderProps {
   categories: { id: string; name: string }[];
   initialSop?: LoadedSop;
+  canPublish?: boolean;
+  geminiConfigured?: boolean;
 }
 
 interface ValidationErrors {
@@ -59,10 +69,18 @@ function createEmptyStep(): EditableStep {
     imagePath: null,
     previewUrl: null,
     pendingFile: null,
+    imageHint: null,
+    narrationScript: null,
+    calloutBox: null,
   };
 }
 
-export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
+export function SopBuilder({
+  categories,
+  initialSop,
+  canPublish = true,
+  geminiConfigured = false,
+}: SopBuilderProps) {
   const router = useRouter();
   const isEdit = Boolean(initialSop);
 
@@ -79,9 +97,23 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
           imagePath: step.image_path,
           previewUrl: step.signed_image_url,
           pendingFile: null,
+          imageHint: step.image_hint,
+          narrationScript: step.narration_script,
+          calloutBox: step.callout_box,
         }))
       : [createEmptyStep()]
   );
+  const [quizQuestions, setQuizQuestions] = useState<EditableQuizQuestion[]>(
+    () =>
+      (initialSop?.quizQuestions ?? []).map((q) => ({
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        correctIndex: q.correct_index,
+        explanation: q.explanation ?? "",
+      }))
+  );
+  const [showAiWizard, setShowAiWizard] = useState(!isEdit);
 
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({
     stepErrors: {},
@@ -219,9 +251,30 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
     );
   };
 
-  const handleSelectImage = (stepId: string, file: File) => {
-    const objectUrl = URL.createObjectURL(file);
-    objectUrlsRef.current.add(objectUrl);
+  const handleUpdateStepNarration = (stepId: string, value: string) => {
+    setIsDirty(true);
+    setSteps((prev) =>
+      prev.map((step) =>
+        step.id === stepId ? { ...step, narrationScript: value } : step
+      )
+    );
+  };
+
+  const handleUpdateCalloutBox = (
+    stepId: string,
+    box: StepCalloutBox | null
+  ) => {
+    setIsDirty(true);
+    setSteps((prev) =>
+      prev.map((step) =>
+        step.id === stepId ? { ...step, calloutBox: box } : step
+      )
+    );
+  };
+
+  const handleSelectImage = async (stepId: string, file: File) => {
+    const normalized = await normalizeSopScreenshot(file);
+    objectUrlsRef.current.add(normalized.previewUrl);
     setIsDirty(true);
 
     setSteps((prev) =>
@@ -230,11 +283,15 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         revokeIfBlobUrl(step.previewUrl);
         return {
           ...step,
-          previewUrl: objectUrl,
-          pendingFile: file,
+          previewUrl: normalized.previewUrl,
+          pendingFile: normalized.file,
         };
       })
     );
+
+    if (normalized.wasNormalized) {
+      toast.success("Screenshot auto-fitted to 16:9 WebP");
+    }
   };
 
   const handleRemoveImage = (stepId: string) => {
@@ -323,19 +380,47 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       if (savingStatus !== null) return;
       const targetSopId = initialSop?.id ?? crypto.randomUUID();
 
+      const normalizedQuiz = quizQuestions
+        .filter(
+          (q) =>
+            q.question.trim().length > 0 ||
+            q.options.some((o) => o.trim().length > 0)
+        )
+        .map((q) => {
+          const cleanOptions = q.options.map((o) => o.trim()).filter(Boolean);
+          return {
+            id: q.id,
+            question: q.question.trim(),
+            options: cleanOptions,
+            correctIndex: Math.min(
+              q.correctIndex,
+              Math.max(0, cleanOptions.length - 1)
+            ),
+            explanation: q.explanation.trim() || null,
+          };
+        });
+
+      const effectiveSaveStatus: SopStatus = canPublish
+        ? targetStatus
+        : "draft";
+
       const preValidation = saveSopSchema.safeParse({
         sopId: targetSopId,
         isEdit,
         title,
         categoryId,
-        status: targetStatus,
+        status: effectiveSaveStatus,
         changeNote,
         steps: steps.map((step) => ({
           id: step.id,
           title: step.title,
           description: step.description,
           imagePath: step.imagePath,
+          imageHint: step.imageHint,
+          narrationScript: step.narrationScript,
+          calloutBox: step.calloutBox,
         })),
+        quizQuestions: normalizedQuiz,
       });
 
       if (!preValidation.success) {
@@ -428,6 +513,9 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               title: step.title.trim(),
               description: step.description.trim(),
               imagePath: finalImagePath,
+              imageHint: step.imageHint?.trim() || null,
+              narrationScript: step.narrationScript?.trim() || null,
+              calloutBox: step.calloutBox ?? null,
             };
           })
         );
@@ -449,9 +537,10 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
           isEdit,
           title: title.trim(),
           categoryId,
-          status: targetStatus,
+          status: effectiveSaveStatus,
           changeNote: changeNote.trim(),
           steps: resolvedSteps,
+          quizQuestions: normalizedQuiz,
           removedImagePaths,
         });
 
@@ -469,11 +558,13 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
 
         setIsDirty(false);
         toast.success(
-          targetStatus === "draft"
-            ? "Draft saved"
-            : isEdit
-              ? "SOP updated"
-              : "SOP published"
+          !canPublish
+            ? "Draft submitted for Manager review"
+            : effectiveSaveStatus === "draft"
+              ? "Draft saved"
+              : isEdit
+                ? "SOP updated"
+                : "SOP published"
         );
         router.push(`/sops/${result.sopId}`);
         router.refresh();
@@ -491,11 +582,13 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       }
     },
     [
+      canPublish,
       categoryId,
       changeNote,
       initialImagePaths,
       initialSop?.id,
       isEdit,
+      quizQuestions,
       router,
       savingStatus,
       steps,
@@ -540,10 +633,47 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
         imagePath: null,
         previewUrl: null,
         pendingFile: null,
+        imageHint: null,
+        narrationScript: null,
+        calloutBox: null,
       }))
     );
     setValidationErrors((prev) => ({ ...prev, title: undefined, stepErrors: {} }));
     toast.success(`Loaded "${template.name}" template`);
+  };
+
+  const handleApplyAiProposal = (proposal: GeneratedSopProposal) => {
+    setIsDirty(true);
+    setTitle(proposal.title);
+    if (proposal.suggestedCategoryId && !categoryId) {
+      setCategoryId(proposal.suggestedCategoryId);
+    }
+    setSteps(
+      proposal.steps.map((s) => ({
+        id: crypto.randomUUID(),
+        title: s.title,
+        description: s.description,
+        imagePath: null,
+        previewUrl: null,
+        pendingFile: null,
+        imageHint: s.imageHint || null,
+        narrationScript: s.narrationScript || null,
+        calloutBox: null,
+        suggestedCalloutLabel: s.calloutLabel || null,
+      }))
+    );
+    if (proposal.quiz.length > 0) {
+      setQuizQuestions(
+        proposal.quiz.map((q) => ({
+          id: crypto.randomUUID(),
+          question: q.question,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation ?? "",
+        }))
+      );
+    }
+    setValidationErrors({ stepErrors: {} });
   };
 
   return (
@@ -620,17 +750,19 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               </select>
 
               <Tooltip content="Create new category" side="bottom">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  disabled={isSaving}
-                  onClick={() => setCategoryDialogOpen(true)}
-                  aria-label="Create new category"
-                  className="h-9 w-9"
-                >
-                  <FolderPlus className="h-4 w-4" aria-hidden="true" />
-                </Button>
+                {canPublish && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    disabled={isSaving}
+                    onClick={() => setCategoryDialogOpen(true)}
+                    aria-label="Create new category"
+                    className="h-9 w-9"
+                  >
+                    <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                )}
               </Tooltip>
             </div>
 
@@ -649,6 +781,23 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
           </div>
 
           <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isSaving}
+              onClick={() => setShowAiWizard((prev) => !prev)}
+              className="h-9 px-2.5 text-xs"
+            >
+              <Wand2
+                className="h-3.5 w-3.5 text-accent-indigo"
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">
+                {showAiWizard ? "Hide AI" : "AI Draft"}
+              </span>
+            </Button>
+
             <Tooltip
               content={`Show builder tips (${saveShortcutLabel} saves draft)`}
               side="bottom"
@@ -673,39 +822,68 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               Cancel
             </Link>
 
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={isSaving}
-              onClick={() => handleSave("draft")}
-            >
-              {savingStatus === "draft" ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>{saveStage || "Saving..."}</span>
-                </>
-              ) : (
-                "Save Draft"
-              )}
-            </Button>
+            {canPublish ? (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isSaving}
+                  onClick={() => handleSave("draft")}
+                >
+                  {savingStatus === "draft" ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>{saveStage || "Saving..."}</span>
+                    </>
+                  ) : (
+                    "Save Draft"
+                  )}
+                </Button>
 
-            <Button
-              type="button"
-              variant="default"
-              disabled={isSaving}
-              onClick={() => handleSave("published")}
-            >
-              {savingStatus === "published" ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>{saveStage || "Publishing..."}</span>
-                </>
-              ) : isEdit && initialSop?.status === "published" ? (
-                "Save Changes"
-              ) : (
-                "Publish SOP"
-              )}
-            </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  disabled={isSaving}
+                  onClick={() => handleSave("published")}
+                >
+                  {savingStatus === "published" ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>{saveStage || "Publishing..."}</span>
+                    </>
+                  ) : isEdit && initialSop?.status === "published" ? (
+                    "Save Changes"
+                  ) : (
+                    "Publish SOP"
+                  )}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="default"
+                disabled={isSaving}
+                onClick={() => handleSave("draft")}
+              >
+                {savingStatus === "draft" ? (
+                  <>
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>{saveStage || "Saving..."}</span>
+                  </>
+                ) : (
+                  "Submit Draft for Review"
+                )}
+              </Button>
+            )}
 
             {tourStep === 4 && (
               <SopCoachmark
@@ -743,6 +921,14 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
       {/* Centered Step Builder + Sticky Desktop Step Outline */}
       <div className="mx-auto flex w-full max-w-5xl items-start gap-8 px-4 py-8 pb-24 sm:px-6">
         <div className="min-w-0 flex-1 max-w-3xl space-y-6">
+          {showAiWizard && (
+            <AiSopWizard
+              availableCategories={availableCategories}
+              geminiConfigured={geminiConfigured}
+              onApplyProposal={handleApplyAiProposal}
+            />
+          )}
+
           {showStarterTemplates && (
             <section
               aria-label="Starter templates"
@@ -834,6 +1020,12 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
                 onChangeDescription={(val) =>
                   handleUpdateStepDescription(step.id, val)
                 }
+                onChangeNarration={(val) =>
+                  handleUpdateStepNarration(step.id, val)
+                }
+                onChangeCalloutBox={(box) =>
+                  handleUpdateCalloutBox(step.id, box)
+                }
                 onSelectImage={(file) => handleSelectImage(step.id, file)}
                 onRemoveImage={() => handleRemoveImage(step.id)}
                 onMoveUp={() => handleMoveStep(index, -1)}
@@ -878,6 +1070,21 @@ export function SopBuilder({ categories, initialSop }: SopBuilderProps) {
               />
             )}
           </div>
+          {/* Quiz Knowledge Check Builder */}
+          <QuizBuilderSection
+            sopTitle={title}
+            steps={steps.map((s) => ({
+              title: s.title,
+              description: s.description,
+            }))}
+            questions={quizQuestions}
+            disabled={isSaving}
+            geminiConfigured={geminiConfigured}
+            onChangeQuestions={(next) => {
+              setIsDirty(true);
+              setQuizQuestions(next);
+            }}
+          />
         </div>
 
         {/* Sticky Desktop Step Outline Rail */}

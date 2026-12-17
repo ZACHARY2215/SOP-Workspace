@@ -8,7 +8,7 @@ import {
   invalidateWorkspaceTags,
 } from "@/lib/cache/workspace-cache";
 import { createClient } from "@/lib/supabase/server";
-import type { UserRole } from "@/lib/types/database";
+import type { SopStatus, UserRole } from "@/lib/types/database";
 
 export async function deleteSopAction(
   sopId: string
@@ -31,7 +31,7 @@ export async function deleteSopAction(
         .maybeSingle(),
       supabase
         .from("sops")
-        .select("id, title, created_by")
+        .select("id, title, status, created_by")
         .eq("id", sopId)
         .maybeSingle(),
       supabase
@@ -45,7 +45,7 @@ export async function deleteSopAction(
   }
 
   const role = (profile?.role ?? "worker") as UserRole;
-  if (!canDeleteSop(role, sop.created_by, user.id)) {
+  if (!canDeleteSop(role, sop.created_by, user.id, sop.status as SopStatus)) {
     return { error: "You do not have permission to delete this SOP." };
   }
 

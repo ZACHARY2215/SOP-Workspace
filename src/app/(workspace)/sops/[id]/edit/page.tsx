@@ -1,8 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { SopBuilder } from "@/components/sops/sop-builder";
-import { canCreateOrEditSop } from "@/lib/auth/permissions";
+import { canEditSopRecord, canPublishSop } from "@/lib/auth/permissions";
 import { requireAuthenticatedProfile } from "@/lib/auth/session";
 import { getCachedCategories } from "@/lib/cache/workspace-cache";
+import { isGeminiConfigured } from "@/lib/sops/ai-generator";
 import { getSopWithSignedImages } from "@/lib/sops/queries";
 
 interface EditSopPageProps {
@@ -11,20 +12,27 @@ interface EditSopPageProps {
 
 export default async function EditSopPage({ params }: EditSopPageProps) {
   const { id } = await params;
-  const { profile } = await requireAuthenticatedProfile();
-
-  if (!canCreateOrEditSop(profile.role)) {
-    redirect(`/sops/${id}`);
-  }
+  const { userId, profile } = await requireAuthenticatedProfile();
 
   const [categories, sop] = await Promise.all([
     getCachedCategories(),
-    getSopWithSignedImages(id, profile.role),
+    getSopWithSignedImages(id, profile.role, userId),
   ]);
 
   if (!sop) {
     notFound();
   }
 
-  return <SopBuilder categories={categories} initialSop={sop} />;
+  if (!canEditSopRecord(profile.role, sop.status, sop.created_by, userId)) {
+    redirect(`/sops/${id}`);
+  }
+
+  return (
+    <SopBuilder
+      categories={categories}
+      initialSop={sop}
+      canPublish={canPublishSop(profile.role)}
+      geminiConfigured={isGeminiConfigured()}
+    />
+  );
 }

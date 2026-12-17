@@ -49,6 +49,14 @@ export interface Sop {
   updated_at: string;
 }
 
+export interface StepCalloutBox {
+  x: number; // normalized 0..1
+  y: number; // normalized 0..1
+  w: number; // normalized 0..1
+  h: number; // normalized 0..1
+  label?: string;
+}
+
 export interface SopStep {
   id: string;
   sop_id: string;
@@ -56,6 +64,34 @@ export interface SopStep {
   title: string;
   description: string | null;
   image_path: string | null;
+  image_hint?: string | null;
+  narration_script?: string | null;
+  callout_box?: StepCalloutBox | null;
+}
+
+export interface SopQuizQuestion {
+  id: string;
+  sop_id: string;
+  question_order: number;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string | null;
+  created_at: string;
+}
+
+export interface SopQuizAttempt {
+  id: string;
+  sop_id: string;
+  sop_version: number;
+  user_id: string;
+  entered_name: string;
+  score: number;
+  total_questions: number;
+  passed: boolean;
+  attempt_number: number;
+  answers: number[];
+  created_at: string;
 }
 
 export interface SopAcknowledgment {
@@ -85,6 +121,9 @@ export interface SopVersionStepSnapshot {
   title: string;
   description: string | null;
   image_path: string | null;
+  image_hint?: string | null;
+  narration_script?: string | null;
+  callout_box?: StepCalloutBox | null;
 }
 
 export interface SopVersion {

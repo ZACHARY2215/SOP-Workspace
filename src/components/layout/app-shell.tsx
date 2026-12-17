@@ -26,6 +26,7 @@ import { BrandMark } from "@/components/ui/brand-mark";
 import { NavLink } from "@/components/ui/nav-link";
 import { ThemeQuickToggle } from "@/components/ui/theme-toggle";
 import {
+  canAuthorDraftSop,
   canCreateOrEditSop,
   canManageTeam,
   getInitials,
@@ -57,7 +58,8 @@ export function AppShell({ profile, children }: AppShellProps) {
     handleMarkAllRead,
   } = useWorkspaceNotifications(profile.id);
 
-  const canCreate = canCreateOrEditSop(profile.role);
+  const canCreate = canAuthorDraftSop(profile.role);
+  const canPublish = canCreateOrEditSop(profile.role);
   const showTeamLink = canManageTeam(profile.role);
   const displayName = profile.full_name?.trim() || profile.email || "Account";
   const roleMeta = ROLE_META[profile.role];
@@ -186,7 +188,7 @@ export function AppShell({ profile, children }: AppShellProps) {
               className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
-              <span>New SOP</span>
+              <span>{canPublish ? "New SOP" : "Propose SOP"}</span>
             </NavLink>
           )}
 

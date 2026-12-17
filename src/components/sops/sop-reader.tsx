@@ -16,15 +16,18 @@ import {
   FileDown,
   Flag,
   History,
+  LayoutList,
   Link2,
   Loader2,
   Maximize2,
   Pencil,
   Pin,
+  PlayCircle,
   Printer,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -37,10 +40,14 @@ import {
   toggleSopBookmarkAction,
   toggleSopPinAction,
   verifySopAction,
+  type QuizSubmissionResult,
 } from "@/app/(workspace)/sops/actions";
 import { FlagStepDialog } from "@/components/sops/flag-step-dialog";
+import { GuidedWorkflowView } from "@/components/sops/guided-workflow-view";
 import { ImageLightbox } from "@/components/sops/image-lightbox";
 import { RichTextContent } from "@/components/sops/rich-text-content";
+import { SopQuizSection } from "@/components/sops/sop-quiz-section";
+import { SopWalkthroughPlayer } from "@/components/sops/sop-walkthrough-player";
 import { VersionHistoryDialog } from "@/components/sops/version-history-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +57,7 @@ import { formatRelativeDate, ROLE_META } from "@/lib/auth/permissions";
 import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
 import { sopToMarkdown } from "@/lib/sops/markdown-export";
 import { estimateSopReadMinutes } from "@/lib/sops/rich-text";
+import type { UserRole } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const RECENTLY_VIEWED_KEY = "sop_recently_viewed";
@@ -60,6 +68,8 @@ interface SopReaderProps {
   extras: SopWorkspaceExtras;
   canEdit: boolean;
   canDelete: boolean;
+  userRole: UserRole;
+  userDisplayName: string;
 }
 
 function getFreshness(verifiedAt: string | null): "fresh" | "stale" | "none" {
@@ -74,10 +84,14 @@ export function SopReader({
   extras,
   canEdit,
   canDelete,
+  userRole,
+  userDisplayName,
 }: SopReaderProps) {
   const router = useRouter();
   const storageKey = `sop_progress_${sop.id}`;
+  const isManagerOrCeo = userRole !== "worker";
 
+  const [viewMode, setViewMode] = useState<"guided" | "full" | "video">("guided");
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
   const [activeStepNumber, setActiveStepNumber] = useState<number>(1);
@@ -270,6 +284,21 @@ export function SopReader({
       ? completedIds.filter((id) => id !== stepId)
       : [...completedIds, stepId];
     persistProgress(nextIds);
+  };
+
+  const markStepComplete = (stepId: string) => {
+    if (!completedIds.includes(stepId)) {
+      persistProgress([...completedIds, stepId]);
+    }
+  };
+
+  const handleQuizPassed = (result: QuizSubmissionResult) => {
+    if (result.passed) {
+      setMyAck({
+        acknowledged_version: sop.current_version,
+        acknowledged_at: new Date().toISOString(),
+      });
+    }
   };
 
   const handleCopyStepLink = async (stepNumber: number) => {
@@ -563,7 +592,7 @@ export function SopReader({
               )}
             </div>
 
-            {canEdit && (
+            {canEdit && isManagerOrCeo && (
               <>
                 <Tooltip
                   content={isPinned ? "Unpin from Dashboard" : "Pin to Dashboard"}
@@ -648,15 +677,17 @@ export function SopReader({
                     )}
                   </Button>
                 </Tooltip>
-
-                <Link
-                  href={`/sops/${sop.id}/edit`}
-                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Edit</span>
-                </Link>
               </>
+            )}
+
+            {canEdit && (
+              <Link
+                href={`/sops/${sop.id}/edit`}
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Edit</span>
+              </Link>
             )}
 
             {canDelete && (
@@ -688,121 +719,195 @@ export function SopReader({
         </div>
       </div>
 
-      {/* Main Walkthrough + Sticky Desktop Step Jump Rail */}
-      <div className="mx-auto flex w-full max-w-5xl items-start gap-10 px-5 py-9 pb-24 sm:px-8">
-        <article className="min-w-0 flex-1 max-w-3xl space-y-8">
-          <header className="space-y-4 pb-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="indigo">{sop.category_name}</Badge>
-              {sop.status === "draft" && <Badge variant="draft">Draft</Badge>}
-              {isPinned && (
-                <Badge variant="default">
-                  <Pin
-                    className="mr-1 h-3 w-3 text-accent-indigo"
-                    aria-hidden="true"
-                  />
-                  Pinned
-                </Badge>
+      {/* Main Walkthrough Container */}
+      <div className="mx-auto w-full max-w-5xl space-y-8 px-5 py-9 pb-24 sm:px-8">
+        <header className="max-w-3xl space-y-4 pb-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="indigo">{sop.category_name}</Badge>
+            {sop.status === "draft" && <Badge variant="draft">Draft</Badge>}
+            {isPinned && (
+              <Badge variant="default">
+                <Pin
+                  className="mr-1 h-3 w-3 text-accent-indigo"
+                  aria-hidden="true"
+                />
+                Pinned
+              </Badge>
+            )}
+            {freshness === "fresh" && verifiedAt && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--emerald-badge-bg)] px-2 py-0.5 text-xs font-medium text-[var(--emerald-badge-text)]">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Verified {formatRelativeDate(verifiedAt)}</span>
+              </span>
+            )}
+            {freshness === "stale" && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--draft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--draft-text)]">
+                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Review overdue (&gt;90d)</span>
+              </span>
+            )}
+          </div>
+
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            {sop.title}
+          </h1>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="font-mono font-medium text-foreground">
+              v{sop.current_version}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>By {sop.author_name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              {totalSteps} {totalSteps === 1 ? "step" : "steps"}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              <span>~{estimatedMinutes} min read</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Updated {formatRelativeDate(sop.updated_at)}</span>
+          </div>
+
+          {/* 3-Mode Experience Switcher */}
+          <div
+            role="tablist"
+            aria-label="SOP reading mode"
+            className="no-print inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "guided"}
+              onClick={() => setViewMode("guided")}
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                viewMode === "guided"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
               )}
-              {freshness === "fresh" && verifiedAt && (
-                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--emerald-badge-bg)] px-2 py-0.5 text-xs font-medium text-[var(--emerald-badge-text)]">
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Verified {formatRelativeDate(verifiedAt)}</span>
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Guided</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "full"}
+              onClick={() => setViewMode("full")}
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                viewMode === "full"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+              )}
+            >
+              <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Full View</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "video"}
+              onClick={() => setViewMode("video")}
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                viewMode === "video"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+              )}
+            >
+              <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Watch Video</span>
+            </button>
+          </div>
+
+          {/* Open Flag Alert Banner for Managers/CEO */}
+          {canEdit && openFlags.length > 0 && (
+            <div
+              role="status"
+              className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--draft-bg)] px-4 py-3 text-xs text-[var(--draft-text)]"
+            >
+              <div className="flex items-center gap-2 font-medium">
+                <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {openFlags.length} open{" "}
+                  {openFlags.length === 1 ? "flag" : "flags"} reported by
+                  teammates — review highlighted steps below.
                 </span>
-              )}
-              {freshness === "stale" && (
-                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-[var(--draft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--draft-text)]">
-                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Review overdue (&gt;90d)</span>
-                </span>
-              )}
-            </div>
-
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {sop.title}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span className="font-mono font-medium text-foreground">
-                v{sop.current_version}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>By {sop.author_name}</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                {totalSteps} {totalSteps === 1 ? "step" : "steps"}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <Clock className="h-3 w-3" aria-hidden="true" />
-                <span>~{estimatedMinutes} min read</span>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>Updated {formatRelativeDate(sop.updated_at)}</span>
-            </div>
-
-            {/* Open Flag Alert Banner for Managers/CEO */}
-            {canEdit && openFlags.length > 0 && (
-              <div
-                role="status"
-                className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--draft-bg)] px-4 py-3 text-xs text-[var(--draft-text)]"
+              </div>
+              <Link
+                href={`/sops/${sop.id}/edit`}
+                className="whitespace-nowrap font-semibold underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
               >
-                <div className="flex items-center gap-2 font-medium">
-                  <Flag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {openFlags.length} open{" "}
-                    {openFlags.length === 1 ? "flag" : "flags"} reported by
-                    teammates — review highlighted steps below.
-                  </span>
-                </div>
-                <Link
-                  href={`/sops/${sop.id}/edit`}
-                  className="whitespace-nowrap font-semibold underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                >
-                  Edit SOP
-                </Link>
+                Edit SOP
+              </Link>
+            </div>
+          )}
+
+          {/* Compositor-only transform progress bar */}
+          {totalSteps > 0 && (
+            <div className="no-print space-y-2 pt-2">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="tabular-nums font-medium text-muted-foreground">
+                  {completedCount} of {totalSteps}{" "}
+                  {totalSteps === 1 ? "step" : "steps"} completed
+                </span>
+                {completedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => persistProgress([])}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
+                )}
               </div>
-            )}
 
-            {/* Compositor-only transform progress bar */}
-            {totalSteps > 0 && (
-              <div className="no-print space-y-2 pt-2">
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="tabular-nums font-medium text-muted-foreground">
-                    {completedCount} of {totalSteps}{" "}
-                    {totalSteps === 1 ? "step" : "steps"} completed
-                  </span>
-                  {completedCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => persistProgress([])}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                    >
-                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                      <span>Reset</span>
-                    </button>
-                  )}
-                </div>
-
+              <div
+                role="progressbar"
+                aria-label="Walkthrough step progress"
+                aria-valuemin={0}
+                aria-valuemax={totalSteps}
+                aria-valuenow={completedCount}
+                className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
+              >
                 <div
-                  role="progressbar"
-                  aria-label="Walkthrough step progress"
-                  aria-valuemin={0}
-                  aria-valuemax={totalSteps}
-                  aria-valuenow={completedCount}
-                  className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
-                >
-                  <div
-                    className={cn(
-                      "h-full w-full origin-left transition-transform duration-200 ease-out",
-                      allComplete ? "bg-[#10B981]" : "bg-accent-indigo"
-                    )}
-                    style={{ transform: `scaleX(${progressRatio})` }}
-                  />
-                </div>
+                  className={cn(
+                    "h-full w-full origin-left transition-transform duration-200 ease-out",
+                    allComplete ? "bg-[#10B981]" : "bg-accent-indigo"
+                  )}
+                  style={{ transform: `scaleX(${progressRatio})` }}
+                />
               </div>
-            )}
-          </header>
+            </div>
+          )}
+        </header>
+
+        {viewMode === "guided" && (
+          <GuidedWorkflowView
+            sop={sop}
+            extras={extras}
+            userRole={userRole}
+            userDisplayName={userDisplayName}
+            completedIds={completedIds}
+            onToggleStepComplete={toggleStep}
+            onMarkStepComplete={markStepComplete}
+            onOpenLightbox={(url, caption) => setLightboxData({ url, caption })}
+            onFlagStep={(target) => setFlagTarget(target)}
+            onCopyStepLink={handleCopyStepLink}
+            onQuizPassed={handleQuizPassed}
+          />
+        )}
+
+        {viewMode === "video" && <SopWalkthroughPlayer sop={sop} />}
+
+        {viewMode === "full" && (
+          <div className="flex items-start gap-10">
+            <article className="min-w-0 flex-1 max-w-3xl space-y-8">
 
           {/* Ordered Step Cards */}
           <ol className="space-y-5">
@@ -947,7 +1052,10 @@ export function SopReader({
                         })
                       }
                       aria-label={`Zoom image for step ${stepNum}: ${step.title}`}
-                      className="group relative block w-full overflow-hidden rounded-lg bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-zoom-in"
+                      className={cn(
+                        "group relative block w-full overflow-hidden rounded-lg bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-zoom-in",
+                        step.callout_box && "aspect-video"
+                      )}
                     >
                       {!imageLoaded && (
                         <div
@@ -966,10 +1074,29 @@ export function SopReader({
                           }))
                         }
                         className={cn(
-                          "mx-auto max-h-[440px] w-full object-contain transition-opacity duration-200",
+                          "mx-auto w-full object-contain transition-opacity duration-200",
+                          step.callout_box ? "h-full" : "max-h-[440px]",
                           imageLoaded ? "opacity-100" : "h-0 opacity-0"
                         )}
                       />
+                      {imageLoaded && step.callout_box && (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            left: `${step.callout_box.x * 100}%`,
+                            top: `${step.callout_box.y * 100}%`,
+                            width: `${step.callout_box.w * 100}%`,
+                            height: `${step.callout_box.h * 100}%`,
+                          }}
+                          className="pointer-events-none absolute rounded-md border-2 border-accent-indigo bg-accent-indigo/15 shadow-[0_0_0_9999px_rgba(15,15,15,0.28)]"
+                        >
+                          {step.callout_box.label && (
+                            <span className="absolute -top-6 left-0 inline-flex items-center whitespace-nowrap rounded bg-accent-indigo px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+                              {step.callout_box.label}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <span className="no-print pointer-events-none eased-scrim-bottom absolute inset-0 flex items-end justify-center pb-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_4px_12px_var(--shadow-color-strong)]">
                           <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1134,6 +1261,16 @@ export function SopReader({
               </div>
             )}
           </section>
+
+          <SopQuizSection
+            sopId={sop.id}
+            questions={sop.quizQuestions}
+            initialAttempts={extras.myQuizAttempts}
+            quizSummary={extras.quizSummary}
+            userRole={userRole}
+            defaultName={userDisplayName}
+            onPassed={handleQuizPassed}
+          />
         </article>
 
         {/* Desktop Step Jump Rail */}
@@ -1188,6 +1325,8 @@ export function SopReader({
             </div>
           </aside>
         )}
+          </div>
+        )}
       </div>
 
       {flagTarget && (
@@ -1202,7 +1341,7 @@ export function SopReader({
         />
       )}
 
-      {canEdit && (
+      {canEdit && isManagerOrCeo && (
         <VersionHistoryDialog
           open={historyOpen}
           sopId={sop.id}

@@ -1,7 +1,25 @@
-import type { UserRole } from "@/lib/types/database";
+import type { SopStatus, UserRole } from "@/lib/types/database";
 
 export function canCreateOrEditSop(role: UserRole): boolean {
   return role === "ceo" || role === "manager";
+}
+
+export function canAuthorDraftSop(role: UserRole): boolean {
+  return role === "ceo" || role === "manager" || role === "worker";
+}
+
+export function canPublishSop(role: UserRole): boolean {
+  return role === "ceo" || role === "manager";
+}
+
+export function canEditSopRecord(
+  role: UserRole,
+  status: SopStatus,
+  createdBy: string | null,
+  userId: string
+): boolean {
+  if (role === "ceo" || role === "manager") return true;
+  return status === "draft" && createdBy === userId;
 }
 
 export function canManageCategories(role: UserRole): boolean {
@@ -11,10 +29,14 @@ export function canManageCategories(role: UserRole): boolean {
 export function canDeleteSop(
   role: UserRole,
   createdBy: string | null,
-  userId: string
+  userId: string,
+  status?: SopStatus
 ): boolean {
   if (role === "ceo") return true;
   if (role === "manager" && createdBy === userId) return true;
+  if (role === "worker" && status === "draft" && createdBy === userId) {
+    return true;
+  }
   return false;
 }
 

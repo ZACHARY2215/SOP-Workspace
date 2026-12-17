@@ -12,7 +12,7 @@ import {
   isServiceRoleConfigured,
 } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type { SopStatus, UserRole } from "@/lib/types/database";
+import type { SopStatus, StepCalloutBox, UserRole } from "@/lib/types/database";
 
 if (typeof window !== "undefined") {
   throw new Error("workspace-cache must only be imported on the server.");
@@ -66,6 +66,18 @@ interface EmbeddedStep {
   title: string;
   description: string | null;
   image_path: string | null;
+  image_hint?: string | null;
+  narration_script?: string | null;
+  callout_box?: StepCalloutBox | null;
+}
+
+interface EmbeddedQuizQuestion {
+  id: string;
+  question_order: number;
+  question: string;
+  options: unknown;
+  correct_index: number;
+  explanation: string | null;
 }
 
 function pickSingleRelation<T>(value: T | T[] | null | undefined): T | null {
@@ -229,13 +241,20 @@ async function fetchSopDetail(
   client: SupabaseClient,
   sopId: string
 ): Promise<LoadedSop | null> {
-  const { data: sop } = await client
-    .from("sops")
-    .select(
-      "id, title, category_id, status, created_by, is_pinned, verified_at, verified_by, current_version, created_at, updated_at, categories(name), creator:profiles!sops_created_by_fkey(full_name, email), verifier:profiles!sops_verified_by_fkey(full_name, email), sop_steps(id, step_order, title, description, image_path)"
-    )
-    .eq("id", sopId)
-    .maybeSingle();
+  const [{ data: sop }, { data: quizRows }] = await Promise.all([
+    client
+      .from("sops")
+      .select(
+        "id, title, category_id, status, created_by, is_pinned, verified_at, verified_by, current_version, created_at, updated_at, categories(name), creator:profiles!sops_created_by_fkey(full_name, email), verifier:profiles!sops_verified_by_fkey(full_name, email), sop_steps(id, step_order, title, description, image_path, image_hint, narration_script, callout_box)"
+      )
+      .eq("id", sopId)
+      .maybeSingle(),
+    client
+      .from("sop_quiz_questions")
+      .select("id, question_order, question, options, correct_index, explanation")
+      .eq("sop_id", sopId)
+      .order("question_order", { ascending: true }),
+  ]);
 
   if (!sop) return null;
 
@@ -267,6 +286,19 @@ async function fetchSopDetail(
     }
   }
 
+  const quizQuestions = ((quizRows as EmbeddedQuizQuestion[] | null) ?? []).map(
+    (q) => ({
+      id: q.id,
+      question_order: q.question_order,
+      question: q.question,
+      options: Array.isArray(q.options)
+        ? q.options.filter((opt): opt is string => typeof opt === "string")
+        : [],
+      correct_index: q.correct_index,
+      explanation: q.explanation ?? null,
+    })
+  );
+
   return {
     id: sop.id,
     title: sop.title,
@@ -297,7 +329,11 @@ async function fetchSopDetail(
       signed_image_url: step.image_path
         ? signedUrlMap.get(step.image_path) ?? null
         : null,
+      image_hint: step.image_hint ?? null,
+      narration_script: step.narration_script ?? null,
+      callout_box: step.callout_box ?? null,
     })),
+    quizQuestions,
   };
 }
 

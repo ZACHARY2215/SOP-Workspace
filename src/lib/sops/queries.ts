@@ -7,8 +7,10 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import type {
   SopFlagStatus,
+  SopQuizAttempt,
   SopStatus,
   SopVersionStepSnapshot,
+  StepCalloutBox,
   UserRole,
 } from "@/lib/types/database";
 import { uuidSchema } from "@/lib/validations/sop";
@@ -20,6 +22,18 @@ export interface LoadedSopStep {
   description: string;
   image_path: string | null;
   signed_image_url: string | null;
+  image_hint: string | null;
+  narration_script: string | null;
+  callout_box: StepCalloutBox | null;
+}
+
+export interface LoadedSopQuizQuestion {
+  id: string;
+  question_order: number;
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string | null;
 }
 
 export interface LoadedSop {
@@ -37,6 +51,7 @@ export interface LoadedSop {
   created_at: string;
   updated_at: string;
   steps: LoadedSopStep[];
+  quizQuestions: LoadedSopQuizQuestion[];
 }
 
 export interface LoadedStepFlag {
@@ -71,6 +86,16 @@ export interface ComplianceMemberRow {
   is_current: boolean;
 }
 
+export interface QuizAttemptSummaryRow {
+  user_id: string;
+  entered_name: string;
+  attempts_count: number;
+  best_score: number;
+  total_questions: number;
+  passed: boolean;
+  last_attempt_at: string;
+}
+
 export interface SopWorkspaceExtras {
   isBookmarked: boolean;
   myAcknowledgment: {
@@ -80,6 +105,8 @@ export interface SopWorkspaceExtras {
   openFlags: LoadedStepFlag[];
   versions: LoadedSopVersion[];
   complianceRoster: ComplianceMemberRow[];
+  myQuizAttempts: SopQuizAttempt[];
+  quizSummary: QuizAttemptSummaryRow[];
 }
 
 interface EmbeddedProfile {
@@ -98,7 +125,8 @@ function formatEmbeddedProfile(
 export const getSopWithSignedImages = cache(
   async (
     sopId: string,
-    viewerRole: UserRole = "worker"
+    viewerRole: UserRole = "worker",
+    viewerUserId?: string
   ): Promise<LoadedSop | null> => {
     if (!uuidSchema.safeParse(sopId).success) {
       return null;
@@ -107,7 +135,12 @@ export const getSopWithSignedImages = cache(
     const sop = await getCachedSopDetail(sopId);
     if (!sop) return null;
 
-    if (sop.status !== "published" && !canCreateOrEditSop(viewerRole)) {
+    const isOwnDraft =
+      Boolean(viewerUserId) &&
+      sop.status === "draft" &&
+      sop.created_by === viewerUserId;
+
+    if (sop.status !== "published" && !canCreateOrEditSop(viewerRole) && !isOwnDraft) {
       return null;
     }
 
@@ -120,7 +153,8 @@ export const getSopWorkspaceExtras = cache(
     sopId: string,
     userId: string,
     viewerRole: UserRole,
-    currentVersion: number
+    currentVersion: number,
+    canViewAuthorHistory = false
   ): Promise<SopWorkspaceExtras> => {
     if (!uuidSchema.safeParse(sopId).success) {
       return {
@@ -129,6 +163,8 @@ export const getSopWorkspaceExtras = cache(
         openFlags: [],
         versions: [],
         complianceRoster: [],
+        myQuizAttempts: [],
+        quizSummary: [],
       };
     }
 
@@ -141,6 +177,7 @@ export const getSopWorkspaceExtras = cache(
       { data: flagRows },
       { data: versionRows },
       teamMembers,
+      { data: quizAttemptRows },
     ] = await Promise.all([
       supabase
         .from("sop_bookmarks")
@@ -166,7 +203,7 @@ export const getSopWorkspaceExtras = cache(
         .eq("sop_id", sopId)
         .eq("status", "open")
         .order("created_at", { ascending: false }),
-      isEditor
+      isEditor || canViewAuthorHistory
         ? supabase
             .from("sop_versions")
             .select(
@@ -177,6 +214,26 @@ export const getSopWorkspaceExtras = cache(
             .limit(20)
         : Promise.resolve({ data: null }),
       isEditor ? getCachedTeamMembersBasic() : Promise.resolve([]),
+      isEditor
+        ? supabase
+            .from("sop_quiz_attempts")
+            .select(
+              "id, sop_id, sop_version, user_id, entered_name, score, total_questions, passed, attempt_number, answers, created_at"
+            )
+            .eq("sop_id", sopId)
+            .eq("sop_version", currentVersion)
+            .order("created_at", { ascending: false })
+            .limit(200)
+        : supabase
+            .from("sop_quiz_attempts")
+            .select(
+              "id, sop_id, sop_version, user_id, entered_name, score, total_questions, passed, attempt_number, answers, created_at"
+            )
+            .eq("sop_id", sopId)
+            .eq("sop_version", currentVersion)
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false })
+            .limit(25),
     ]);
 
     const ackByUser = new Map<
@@ -238,12 +295,58 @@ export const getSopWorkspaceExtras = cache(
         })
       : [];
 
+    const allAttempts: SopQuizAttempt[] = (quizAttemptRows ?? []).map((row) => ({
+      id: row.id,
+      sop_id: row.sop_id,
+      sop_version: row.sop_version,
+      user_id: row.user_id,
+      entered_name: row.entered_name,
+      score: row.score,
+      total_questions: row.total_questions,
+      passed: Boolean(row.passed),
+      attempt_number: row.attempt_number,
+      answers: Array.isArray(row.answers)
+        ? (row.answers as number[])
+        : [],
+      created_at: row.created_at,
+    }));
+
+    const myQuizAttempts = allAttempts.filter((a) => a.user_id === userId);
+
+    const summaryByUser = new Map<string, QuizAttemptSummaryRow>();
+    if (isEditor) {
+      for (const attempt of allAttempts) {
+        const existing = summaryByUser.get(attempt.user_id);
+        if (!existing) {
+          summaryByUser.set(attempt.user_id, {
+            user_id: attempt.user_id,
+            entered_name: attempt.entered_name,
+            attempts_count: 1,
+            best_score: attempt.score,
+            total_questions: attempt.total_questions,
+            passed: attempt.passed,
+            last_attempt_at: attempt.created_at,
+          });
+        } else {
+          existing.attempts_count += 1;
+          existing.best_score = Math.max(existing.best_score, attempt.score);
+          existing.passed = existing.passed || attempt.passed;
+        }
+      }
+    }
+
+    const quizSummary = Array.from(summaryByUser.values()).sort(
+      (a, b) => b.attempts_count - a.attempts_count
+    );
+
     return {
       isBookmarked: Boolean(bookmarkRow),
       myAcknowledgment,
       openFlags,
       versions,
       complianceRoster,
+      myQuizAttempts,
+      quizSummary,
     };
   }
 );
