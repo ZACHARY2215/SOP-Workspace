@@ -8,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   GraduationCap,
+  HelpCircle,
   Keyboard,
   LayoutDashboard,
   Loader2,
@@ -312,6 +313,14 @@ export function CommandPalette({
         group: "Actions",
         icon: User,
         onSelect: () => go("/account"),
+      },
+      {
+        id: "action-help",
+        label: "Help & Feature Guide",
+        subtitle: "Walkthroughs, FAQ & roles",
+        group: "Actions",
+        icon: HelpCircle,
+        onSelect: () => go("/help"),
       },
       {
         id: "action-shortcuts",

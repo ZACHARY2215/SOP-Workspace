@@ -19,6 +19,7 @@ import {
   Clipboard,
   Copy,
   ExternalLink,
+  HelpCircle,
   Image as ImageIcon,
   Keyboard,
   Link2,
@@ -629,6 +630,14 @@ export function ContextMenuProvider({
           },
         }
       );
+
+      entries.push({
+        type: "item",
+        id: "ws-help",
+        label: "Help & Guide",
+        icon: <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />,
+        onSelect: () => router.push("/help"),
+      });
 
       if (onOpenShortcuts) {
         entries.push({

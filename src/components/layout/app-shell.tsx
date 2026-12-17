@@ -7,6 +7,7 @@ import {
   ClipboardList,
   FolderKanban,
   GraduationCap,
+  HelpCircle,
   Keyboard,
   LayoutDashboard,
   Menu,
@@ -185,6 +186,7 @@ export function AppShell({ profile, children }: AppShellProps) {
   const isChatActive = pathname.startsWith("/chat");
   const isCategoriesActive = pathname.startsWith("/categories");
   const isTeamActive = pathname.startsWith("/team");
+  const isHelpActive = pathname.startsWith("/help");
   const isAccountActive = pathname.startsWith("/account");
 
   const isRailCompact = sidebarCollapsed && !mobileMenuOpen;
@@ -482,6 +484,23 @@ export function AppShell({ profile, children }: AppShellProps) {
                   </span>
                 </NavLink>
               )}
+
+              <NavLink
+                href="/help"
+                title="Help & Guide"
+                aria-current={isHelpActive ? "page" : undefined}
+                className={navItemClass(isHelpActive)}
+              >
+                <span className="flex items-center gap-2.5">
+                  <HelpCircle
+                    className="h-4 w-4 shrink-0 stroke-[1.5]"
+                    aria-hidden="true"
+                  />
+                  <span className={cn(isRailCompact && "md:hidden")}>
+                    Help &amp; Guide
+                  </span>
+                </span>
+              </NavLink>
             </div>
           </div>
         </nav>
