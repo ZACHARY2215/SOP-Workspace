@@ -914,7 +914,7 @@ export function SopBuilder({
         : "Publish SOP";
 
   return (
-    <div className="animate-mask-reveal flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col">
       {/* Sticky Top Bar (compositor-safe solid background) */}
       <div className="sticky top-14 z-20 border-b border-border bg-background px-4 py-3.5 sm:px-8 md:top-0">
         <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -1147,8 +1147,8 @@ export function SopBuilder({
             className="h-1 w-full max-w-[180px] overflow-hidden rounded-full bg-surface-elevated"
           >
             <div
-              className="h-full rounded-full bg-accent-indigo transition-[width] duration-200 ease-out"
-              style={{ width: `${readiness.pct}%` }}
+              className="h-full w-full origin-left rounded-full bg-accent-indigo transition-transform duration-200 [transition-timing-function:var(--ease-out)]"
+              style={{ transform: `scaleX(${readiness.pct / 100})` }}
             />
           </div>
         </div>

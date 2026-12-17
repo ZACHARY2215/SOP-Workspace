@@ -24,9 +24,15 @@ export function Tooltip({
   const tipRef = useRef<HTMLSpanElement>(null);
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number; visible: boolean }>({
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    resolvedSide: "top" | "bottom";
+    visible: boolean;
+  }>({
     top: 0,
     left: 0,
+    resolvedSide: side,
     visible: false,
   });
 
@@ -55,19 +61,23 @@ export function Tooltip({
     const topAbove = triggerRect.top - tipRect.height - gap;
     const topBelow = triggerRect.bottom + gap;
 
+    let resolvedSide: "top" | "bottom" = side;
     let top = side === "top" ? topAbove : topBelow;
     if (side === "top" && topAbove < VIEWPORT_PADDING) {
       top = topBelow;
+      resolvedSide = "bottom";
     } else if (
       side === "bottom" &&
       topBelow + tipRect.height > vh - VIEWPORT_PADDING
     ) {
       top = Math.max(VIEWPORT_PADDING, topAbove);
+      resolvedSide = "top";
     }
 
     setCoords({
       top: Math.round(top),
       left: Math.round(left),
+      resolvedSide,
       visible: true,
     });
   }, [side]);
@@ -116,8 +126,9 @@ export function Tooltip({
               left: `${coords.left}px`,
             }}
             className={cn(
-              "pointer-events-none fixed z-50 max-w-[240px] whitespace-normal rounded-md bg-surface-elevated px-2.5 py-1.5 text-center text-[11px] font-medium leading-snug text-foreground ring-1 ring-border-strong shadow-[0_6px_18px_var(--shadow-color-strong)] transition-opacity duration-100",
-              coords.visible ? "opacity-100" : "opacity-0"
+              "pointer-events-none fixed z-50 max-w-[240px] whitespace-normal rounded-md bg-surface-elevated px-2.5 py-1.5 text-center text-[11px] font-medium leading-snug text-foreground ring-1 ring-border-strong shadow-[0_6px_18px_var(--shadow-color-strong)] transition-[opacity,transform] duration-150 [transition-timing-function:var(--ease-out)]",
+              coords.resolvedSide === "top" ? "origin-bottom" : "origin-top",
+              coords.visible ? "opacity-100 scale-100" : "opacity-0 scale-[0.96]"
             )}
           >
             {content}

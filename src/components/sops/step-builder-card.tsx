@@ -726,7 +726,7 @@ export function StepBuilderCard({
               <div
                 role="radiogroup"
                 aria-label="Platform layout blueprint"
-                className="scroll-mask-x flex items-center gap-1.5 overflow-x-auto pb-1"
+                className="flex flex-wrap items-center gap-1.5"
               >
                 {VISUAL_BLUEPRINTS.map((bp) => {
                   const selected = selectedBlueprint === bp.id;
@@ -739,9 +739,9 @@ export function StepBuilderCard({
                       title={bp.description}
                       onClick={() => setSelectedBlueprint(bp.id)}
                       className={cn(
-                        "inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                        "inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                         selected
-                          ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-2 ring-accent-indigo font-semibold"
+                          ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong font-medium"
                           : "bg-surface text-muted-foreground ring-1 ring-inset ring-border hover:bg-surface-hover hover:text-foreground"
                       )}
                     >

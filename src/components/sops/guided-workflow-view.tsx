@@ -80,7 +80,7 @@ export function GuidedWorkflowView({
       {/* Guided Stage Stepper Pill Bar */}
       <nav
         aria-label="Guided workflow steps"
-        className="scroll-mask-x flex items-center gap-1.5 overflow-x-auto pb-1"
+        className="flex flex-wrap items-center gap-2"
       >
         {sop.steps.map((step, idx) => {
           const done = completedIds.includes(step.id);
@@ -92,9 +92,9 @@ export function GuidedWorkflowView({
               aria-current={current ? "step" : undefined}
               onClick={() => setStageIndex(idx)}
               className={cn(
-                "inline-flex min-h-[36px] shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                "inline-flex min-h-[36px] items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                 current
-                  ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-2 ring-accent-indigo font-semibold shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                  ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong font-medium shadow-[0_1px_2px_var(--shadow-color-soft)]"
                   : done
                     ? "bg-[var(--emerald-badge-bg)] text-[var(--emerald-badge-text)] ring-1 ring-inset ring-[var(--emerald-badge-border)]"
                     : "bg-surface text-muted-foreground ring-1 ring-inset ring-border/70 hover:bg-surface-elevated hover:text-foreground"
@@ -107,7 +107,7 @@ export function GuidedWorkflowView({
                   idx + 1
                 )}
               </span>
-              <span className="max-w-[140px] truncate">{step.title}</span>
+              <span className="max-w-[240px] truncate">{step.title}</span>
             </button>
           );
         })}
@@ -115,12 +115,13 @@ export function GuidedWorkflowView({
         {hasQuiz && (
           <button
             type="button"
+            aria-current={isQuizStage ? "step" : undefined}
             onClick={() => setStageIndex(sop.steps.length)}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              "inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
               isQuizStage
-                ? "bg-accent-indigo text-white shadow-[0_1px_2px_var(--shadow-color-soft)]"
-                : "bg-surface text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+                ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong font-medium shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                : "bg-surface text-muted-foreground ring-1 ring-inset ring-border/70 hover:bg-surface-elevated hover:text-foreground"
             )}
           >
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -128,6 +129,14 @@ export function GuidedWorkflowView({
           </button>
         )}
       </nav>
+
+      <p className="sr-only" aria-live="polite">
+        {isQuizStage
+          ? "Knowledge Check"
+          : activeStep
+            ? `Step ${stepNum} of ${sop.steps.length}: ${activeStep.title}`
+            : ""}
+      </p>
 
       {/* Active Stage Content */}
       {isQuizStage ? (

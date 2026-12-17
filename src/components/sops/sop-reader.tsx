@@ -496,7 +496,7 @@ export function SopReader({
       : 0;
 
   return (
-    <div className="animate-mask-reveal flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col">
       {/* Sticky Top Action Bar */}
       <div className="no-print sticky top-14 z-20 border-b border-border bg-background md:top-0">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
@@ -1329,7 +1329,7 @@ export function SopReader({
                       className={cn(
                         "relative flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         isActive
-                          ? "bg-surface-elevated text-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                          ? "bg-surface-elevated text-foreground ring-1 ring-inset ring-border-strong"
                           : "text-muted-foreground hover:bg-surface-elevated/70 hover:text-foreground"
                       )}
                     >

@@ -199,6 +199,13 @@ export function AppShell({ profile, children }: AppShellProps) {
 
   return (
     <div className="min-h-svh bg-background text-foreground flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:ring-2 focus:ring-ring focus:shadow-[0_4px_12px_var(--shadow-color-strong)]"
+      >
+        Skip to main content
+      </a>
+
       {/* Mobile Drawer Scrim */}
       {mobileMenuOpen && (
         <div
@@ -633,8 +640,10 @@ export function AppShell({ profile, children }: AppShellProps) {
         </header>
 
         <main
+          id="main-content"
+          tabIndex={-1}
           className={cn(
-            "flex-1 min-w-0",
+            "flex-1 min-w-0 focus:outline-none",
             !isChatActive &&
               "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0"
           )}

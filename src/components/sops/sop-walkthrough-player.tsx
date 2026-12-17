@@ -258,7 +258,7 @@ export function SopWalkthroughPlayer({ sop }: SopWalkthroughPlayerProps) {
           {currentStep.callout_box && currentStep.signed_image_url && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute rounded-md border-2 border-[#6C72FF] bg-[#6C72FF]/15 shadow-[0_0_0_9999px_rgba(8,10,18,0.42)] transition-all duration-300"
+              className="pointer-events-none absolute rounded-md border-2 border-accent-indigo bg-accent-indigo/15 shadow-[0_0_0_9999px_rgba(8,10,18,0.42)] transition-[transform,opacity] duration-200 [transition-timing-function:var(--ease-out)]"
               style={{
                 left: `${currentStep.callout_box.x * 100}%`,
                 top: `${currentStep.callout_box.y * 100}%`,
@@ -267,7 +267,7 @@ export function SopWalkthroughPlayer({ sop }: SopWalkthroughPlayerProps) {
               }}
             >
               {currentStep.callout_box.label && (
-                <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-[#6C72FF] px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+                <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-accent-indigo px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow">
                   {currentStep.callout_box.label}
                 </span>
               )}

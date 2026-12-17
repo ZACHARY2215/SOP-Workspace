@@ -205,10 +205,10 @@ export function HoldToConfirmButton({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-y-0 left-0 bg-[var(--destructive)]/25",
-          !isHolding && "transition-[width] duration-200 ease-out"
+          "pointer-events-none absolute inset-0 origin-left bg-[var(--destructive)]/25 will-change-transform",
+          !isHolding && "transition-transform duration-200 [transition-timing-function:var(--ease-out)]"
         )}
-        style={{ width: `${Math.round(progress * 100)}%` }}
+        style={{ transform: `scaleX(${progress})` }}
       />
 
       <span className="relative z-10 inline-flex items-center gap-2">
@@ -403,9 +403,16 @@ export function SlidingPillTabs<T extends string>({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [indicator, setIndicator] = useState<{ left: number; width: number }>({
+  const [indicator, setIndicator] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }>({
     left: 0,
+    top: 0,
     width: 0,
+    height: 0,
   });
   const [ready, setReady] = useState(false);
 
@@ -415,7 +422,9 @@ export function SlidingPillTabs<T extends string>({
     if (!activeEl || !containerEl) return;
     setIndicator({
       left: activeEl.offsetLeft,
+      top: activeEl.offsetTop,
       width: activeEl.offsetWidth,
+      height: activeEl.offsetHeight,
     });
     setReady(true);
   }, [value]);
@@ -429,14 +438,38 @@ export function SlidingPillTabs<T extends string>({
     return () => ro.disconnect();
   }, [measure, items.length]);
 
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    if (items.length === 0) return;
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIndex = (index + 1) % items.length;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIndex = (index - 1 + items.length) % items.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = items.length - 1;
+    }
+    if (nextIndex === null) return;
+    e.preventDefault();
+    const targetItem = items[nextIndex];
+    if (!targetItem) return;
+    onChange(targetItem.id);
+    tabRefs.current[targetItem.id]?.focus();
+  };
+
+  void scrollable;
+
   return (
     <div
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex max-w-full items-center gap-1 rounded-lg bg-surface-elevated p-1 ring-1 ring-inset ring-border",
-        scrollable && "overflow-x-auto scroll-mask-x",
+        "relative inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg bg-surface-elevated p-1 ring-1 ring-inset ring-border",
         className
       )}
     >
@@ -445,13 +478,14 @@ export function SlidingPillTabs<T extends string>({
           aria-hidden="true"
           style={{
             width: `${indicator.width}px`,
-            transform: `translate3d(${indicator.left}px, 0, 0)`,
+            height: `${indicator.height}px`,
+            transform: `translate3d(${indicator.left}px, ${indicator.top}px, 0)`,
           }}
-          className="pointer-events-none absolute inset-y-1 left-0 rounded-md bg-surface shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border-strong transition-[transform,width] duration-200 ease-out"
+          className="pointer-events-none absolute top-0 left-0 rounded-md bg-surface shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border-strong transition-[transform,width,height] duration-200 [transition-timing-function:var(--ease-out)]"
         />
       )}
 
-      {items.map((item) => {
+      {items.map((item, idx) => {
         const active = item.id === value;
         return (
           <button
@@ -462,9 +496,11 @@ export function SlidingPillTabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => onChange(item.id)}
+            onKeyDown={(e) => handleTabKeyDown(e, idx)}
             className={cn(
-              "relative z-10 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              "relative z-10 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
               size === "sm" ? "min-h-[34px] px-2.5 py-1 text-xs" : "min-h-[38px] px-3 py-1.5 text-xs",
               active
                 ? "text-foreground font-semibold"

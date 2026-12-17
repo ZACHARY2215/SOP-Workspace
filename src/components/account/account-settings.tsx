@@ -448,7 +448,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                     autoComplete="current-password"
                     placeholder="Enter current password"
                     disabled={isUpdatingPassword}
-                    className="pr-10"
+                    className="pr-11"
                     aria-invalid={
                       passwordForm.formState.errors.currentPassword
                         ? "true"
@@ -470,7 +470,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                         : "Show current password"
                     }
                     aria-pressed={showCurrentPassword}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     {showCurrentPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -512,7 +512,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                     autoComplete="new-password"
                     placeholder="Enter new password"
                     disabled={isUpdatingPassword}
-                    className="pr-10"
+                    className="pr-11"
                     aria-invalid={
                       passwordForm.formState.errors.newPassword
                         ? "true"
@@ -534,7 +534,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
                         : "Show new password"
                     }
                     aria-pressed={showNewPassword}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     {showNewPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />

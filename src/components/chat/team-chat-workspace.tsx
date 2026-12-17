@@ -926,7 +926,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
                 className={cn(
                   "relative flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                   isActive
-                    ? "bg-surface-hover text-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                    ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong"
                     : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
                 )}
               >
@@ -973,7 +973,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
                   className={cn(
                     "relative flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                     isActive
-                      ? "bg-surface-hover text-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                      ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong"
                       : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
                   )}
                 >

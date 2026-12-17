@@ -672,7 +672,7 @@ export function CommandPalette({
                     className={cn(
                       "relative flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
-                        ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                        ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong"
                         : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
                     )}
                   >

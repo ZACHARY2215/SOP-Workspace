@@ -581,7 +581,7 @@ export function DashboardFeed({
           isMenuOpen && "z-20",
           pulsedSopId === sop.id && "animate-success-pulse ring-1 ring-[var(--emerald-badge-border)]",
           isKeyboardFocused &&
-            "bg-surface-elevated ring-2 ring-accent-indigo/75 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-accent-indigo"
+            "bg-surface-elevated ring-1 ring-inset ring-border-strong"
         )}
       >
         <div className="min-w-0 space-y-1">
@@ -964,13 +964,18 @@ export function DashboardFeed({
         </div>
       </header>
 
+      <p className="sr-only" aria-live="polite">
+        Showing {flatVisibleSops.length} {flatVisibleSops.length === 1 ? "procedure" : "procedures"}
+        {selectedCategoryId !== "all" ? " in selected category" : ""}
+      </p>
+
       {/* Saved & Recently Viewed Quick Strip */}
       {quickAccessItems.length > 0 && !hasActiveFilters && (
         <section aria-label="Saved and recently viewed" className="space-y-2.5">
           <p className="px-1 text-xs font-medium text-muted-foreground">
             Saved &amp; recent
           </p>
-          <div className="scroll-mask-x flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-2">
             {quickAccessItems.map(({ sop, kind }) => (
               <Link
                 key={sop.id}

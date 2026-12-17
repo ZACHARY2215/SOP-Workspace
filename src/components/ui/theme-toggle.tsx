@@ -80,7 +80,7 @@ export function ThemeSelector() {
             className={cn(
               "flex min-h-[40px] items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
               selected
-                ? "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-2 ring-accent-indigo shadow-[0_1px_2px_var(--shadow-color-soft)]"
+                ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong font-medium shadow-[0_1px_2px_var(--shadow-color-soft)]"
                 : "bg-surface-elevated text-muted-foreground hover:bg-surface-hover hover:text-foreground ring-1 ring-inset ring-border/70"
             )}
           >
