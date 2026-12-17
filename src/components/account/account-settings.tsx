@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { StorageImage } from "@/components/ui/storage-image";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ThemeSelector } from "@/components/ui/theme-toggle";
 import { getInitials, ROLE_META } from "@/lib/auth/permissions";
@@ -130,6 +131,7 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
         .from("avatars")
         .upload(objectPath, file, {
           upsert: true,
+          cacheControl: "31536000",
           contentType: file.type,
         });
 
@@ -254,10 +256,12 @@ export function AccountSettings({ profile }: AccountSettingsProps) {
           {/* Avatar Upload Row */}
           <div className="flex flex-wrap items-center gap-4">
             {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <StorageImage
                 src={avatarUrl}
                 alt={watchedName || profile.email || "Profile avatar"}
+                width={64}
+                height={64}
+                sizes="64px"
                 className="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-border"
               />
             ) : (

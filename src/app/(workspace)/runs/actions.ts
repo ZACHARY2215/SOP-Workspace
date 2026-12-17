@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
+import { getVerifiedClaims } from "@/lib/auth/claims";
 import { canCreateOrEditSop } from "@/lib/auth/permissions";
 import {
   CACHE_TAGS,
@@ -18,23 +19,21 @@ import {
 
 async function getRunSession() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const claimsUser = await getVerifiedClaims(supabase);
 
-  if (!user) {
+  if (!claimsUser) {
     return { error: "Your session expired. Sign in again." as const };
   }
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("role")
-    .eq("id", user.id)
+    .eq("id", claimsUser.userId)
     .maybeSingle();
 
   return {
     supabase,
-    userId: user.id,
+    userId: claimsUser.userId,
     role: (profile?.role ?? "worker") as UserRole,
   };
 }

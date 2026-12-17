@@ -691,6 +691,7 @@ export function SopBuilder({
                 .from("sop-images")
                 .upload(objectPath, step.pendingFile, {
                   upsert: true,
+                  cacheControl: "31536000",
                   contentType: step.pendingFile.type,
                 });
 
@@ -1085,7 +1086,7 @@ export function SopBuilder({
                 isLoading={isSaving}
                 isSuccess={saveSucceeded}
                 progressLabel={saveStage || "Saving..."}
-                successLabel="Saved!"
+                successLabel="Saved"
                 disabled={isSaving}
                 disabledReason={
                   isSaving

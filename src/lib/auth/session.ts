@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { getVerifiedClaims } from "@/lib/auth/claims";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types/database";
@@ -17,30 +18,25 @@ export const requireAuthenticatedProfile = cache(async (): Promise<{
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const claimsUser = await getVerifiedClaims(supabase);
 
-  if (!user) {
+  if (!claimsUser) {
     redirect("/login");
   }
 
   const { data: existingProfile } = await supabase
     .from("profiles")
     .select("id, full_name, email, avatar_url, role, created_at")
-    .eq("id", user.id)
+    .eq("id", claimsUser.userId)
     .maybeSingle();
 
   const profile: Profile = existingProfile ?? {
-    id: user.id,
-    full_name:
-      typeof user.user_metadata?.full_name === "string"
-        ? user.user_metadata.full_name
-        : null,
-    email: user.email ?? null,
+    id: claimsUser.userId,
+    full_name: claimsUser.fullName,
+    email: claimsUser.email,
     avatar_url: null,
     role: "worker",
-    created_at: user.created_at,
+    created_at: claimsUser.createdAt,
   };
 
   let signedAvatarUrl: string | null = null;
@@ -60,7 +56,7 @@ export const requireAuthenticatedProfile = cache(async (): Promise<{
   }
 
   return {
-    userId: user.id,
+    userId: claimsUser.userId,
     profile: {
       ...profile,
       signedAvatarUrl,

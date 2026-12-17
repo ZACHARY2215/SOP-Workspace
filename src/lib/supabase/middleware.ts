@@ -57,12 +57,13 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Always validate auth on the server via getUser(), never getSession().
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Fast local JWKS claim verification (~0ms vs ~200-400ms getUser() auth hop);
+  // sensitive account/password/team mutations still call getUser() explicitly.
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+  const hasUser = Boolean(!claimsError && claimsData?.claims?.sub);
 
-  if (!user && !isPublicAuthRoute(pathname)) {
+  if (!hasUser && !isPublicAuthRoute(pathname)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     if (pathname !== "/") {
@@ -74,7 +75,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (
-    user &&
+    hasUser &&
     (pathname === "/login" ||
       pathname === "/signup" ||
       pathname === "/forgot-password")

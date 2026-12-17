@@ -16,6 +16,7 @@ import { RichTextContent } from "@/components/sops/rich-text-content";
 import { SopQuizSection } from "@/components/sops/sop-quiz-section";
 import { Button } from "@/components/ui/button";
 import { MorphIcon } from "@/components/ui/interaction-kit";
+import { StorageImage } from "@/components/ui/storage-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { QuizSubmissionResult } from "@/app/(workspace)/sops/actions";
 import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
@@ -226,11 +227,14 @@ export function GuidedWorkflowView({
               }
               className="group relative block w-full overflow-hidden rounded-lg bg-[#12141B] ring-1 ring-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-zoom-in"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <StorageImage
                 src={activeStep.signed_image_url}
                 alt={`Step ${stepNum}: ${activeStep.title}`}
-                className="mx-auto aspect-video w-full object-contain"
+                width={1600}
+                height={900}
+                sizes="(max-width: 768px) 100vw, 896px"
+                priority
+                className="mx-auto aspect-video h-auto w-full object-contain"
               />
 
               {activeStep.callout_box && (

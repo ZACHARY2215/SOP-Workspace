@@ -42,6 +42,7 @@ import { CreateChannelDialog } from "@/components/chat/create-channel-dialog";
 import { ImageLightbox } from "@/components/sops/image-lightbox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { StorageImage } from "@/components/ui/storage-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   canCreateOrEditSop,
@@ -647,6 +648,7 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
         .from("chat-attachments")
         .upload(objectPath, fileSnapshot, {
           upsert: true,
+          cacheControl: "31536000",
           contentType: fileSnapshot.type,
         });
 
@@ -978,10 +980,12 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="relative shrink-0">
                       {teammate.signed_avatar_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <StorageImage
                           src={teammate.signed_avatar_url}
                           alt={teammate.name}
+                          width={20}
+                          height={20}
+                          sizes="20px"
                           className="h-5 w-5 rounded-full object-cover"
                         />
                       ) : (
@@ -1308,10 +1312,12 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
                         })}
                       </span>
                     ) : sender?.signed_avatar_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <StorageImage
                         src={sender.signed_avatar_url}
                         alt={senderName}
+                        width={32}
+                        height={32}
+                        sizes="32px"
                         className="mt-0.5 h-8 w-8 shrink-0 rounded-full object-cover"
                       />
                     ) : (
@@ -1423,11 +1429,13 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
                           }
                           className="block overflow-hidden rounded-lg bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-zoom-in"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <StorageImage
                             src={msg.signed_attachment_url}
                             alt="Chat screenshot attachment"
-                            className="max-h-64 max-w-sm object-contain"
+                            width={800}
+                            height={600}
+                            sizes="(max-width: 640px) 100vw, 384px"
+                            className="h-auto w-auto max-h-64 max-w-sm object-contain"
                           />
                         </button>
                       )}
@@ -1595,10 +1603,12 @@ export function TeamChatWorkspace({ initialData }: TeamChatWorkspaceProps) {
 
                   {pendingPreviewUrl && (
                     <span className="inline-flex items-center gap-2 rounded-md bg-surface-elevated px-2 py-1 text-xs text-foreground">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <StorageImage
                         src={pendingPreviewUrl}
                         alt="Pending screenshot"
+                        width={24}
+                        height={24}
+                        sizes="24px"
                         className="h-6 w-6 rounded object-cover"
                       />
                       <span>Screenshot attached</span>

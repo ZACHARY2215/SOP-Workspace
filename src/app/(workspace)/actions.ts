@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
+import { getVerifiedClaims } from "@/lib/auth/claims";
 import { canDeleteSop } from "@/lib/auth/permissions";
 import {
   CACHE_TAGS,
@@ -14,11 +15,9 @@ export async function deleteSopAction(
   sopId: string
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const claimsUser = await getVerifiedClaims(supabase);
 
-  if (!user) {
+  if (!claimsUser) {
     return { error: "Your session expired. Sign in again." };
   }
 
@@ -27,7 +26,7 @@ export async function deleteSopAction(
       supabase
         .from("profiles")
         .select("role")
-        .eq("id", user.id)
+        .eq("id", claimsUser.userId)
         .maybeSingle(),
       supabase
         .from("sops")
@@ -45,7 +44,8 @@ export async function deleteSopAction(
   }
 
   const role = (profile?.role ?? "worker") as UserRole;
-  if (!canDeleteSop(role, sop.created_by, user.id, sop.status as SopStatus)) {
+  const userId = claimsUser.userId;
+  if (!canDeleteSop(role, sop.created_by, userId, sop.status as SopStatus)) {
     return { error: "You do not have permission to delete this SOP." };
   }
 
@@ -67,7 +67,7 @@ export async function deleteSopAction(
       ? supabase.storage.from("sop-images").remove(imagePaths)
       : Promise.resolve(),
     recordAuditEvent({
-      actorId: user.id,
+      actorId: userId,
       action: "sop.deleted",
       entityType: "sop",
       entityId: sopId,

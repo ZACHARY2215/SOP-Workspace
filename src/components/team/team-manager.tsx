@@ -30,6 +30,7 @@ import {
 } from "@/app/(workspace)/team/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { StorageImage } from "@/components/ui/storage-image";
 import {
   Card,
   CardContent,
@@ -778,10 +779,12 @@ export function TeamManager({
                       <th scope="row" className="py-3.5 pr-4 font-normal">
                         <div className="flex items-center gap-3">
                           {member.signed_avatar_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
+                            <StorageImage
                               src={member.signed_avatar_url}
                               alt={displayName}
+                              width={32}
+                              height={32}
+                              sizes="32px"
                               className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-border"
                             />
                           ) : (

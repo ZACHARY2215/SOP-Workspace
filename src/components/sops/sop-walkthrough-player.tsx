@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { StorageImage } from "@/components/ui/storage-image";
 import type { LoadedSop } from "@/lib/sops/queries";
 import { stripHtmlToPlainText } from "@/lib/sops/rich-text";
 import { exportSopWalkthroughVideo } from "@/lib/sops/video-exporter";
@@ -224,11 +225,14 @@ export function SopWalkthroughPlayer({ sop }: SopWalkthroughPlayerProps) {
         {/* 16:9 Stage with Subtle Motion + Spotlight Highlight */}
         <div className="relative aspect-video w-full overflow-hidden bg-[#0D0E12]">
           {currentStep.signed_image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <StorageImage
               key={currentStep.id}
               src={currentStep.signed_image_url}
               alt={currentStep.title}
+              width={1600}
+              height={900}
+              sizes="(max-width: 768px) 100vw, 896px"
+              priority
               className={cn(
                 "h-full w-full object-contain transition-transform duration-[4500ms] ease-out",
                 isPlaying ? "scale-[1.03]" : "scale-100"

@@ -61,6 +61,7 @@ import {
   SlidingPillTabs,
 } from "@/components/ui/interaction-kit";
 import { Input } from "@/components/ui/input";
+import { StorageImage } from "@/components/ui/storage-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatRelativeDate, ROLE_META } from "@/lib/auth/permissions";
 import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
@@ -1101,10 +1102,13 @@ export function SopReader({
                           className="h-56 w-full animate-pulse bg-surface-elevated"
                         />
                       )}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <StorageImage
                         src={step.signed_image_url}
                         alt={step.title}
+                        width={1600}
+                        height={900}
+                        sizes="(max-width: 768px) 100vw, 768px"
+                        priority={index === 0}
                         onLoad={() =>
                           setLoadedImages((prev) => ({
                             ...prev,
@@ -1112,7 +1116,7 @@ export function SopReader({
                           }))
                         }
                         className={cn(
-                          "mx-auto w-full object-contain transition-opacity duration-200",
+                          "mx-auto h-auto w-full object-contain transition-opacity duration-200",
                           step.callout_box ? "h-full" : "max-h-[440px]",
                           imageLoaded ? "opacity-100" : "h-0 opacity-0"
                         )}

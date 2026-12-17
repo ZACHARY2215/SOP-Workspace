@@ -387,7 +387,7 @@ export function SlidingPillTabs<T extends string>({
   value,
   onChange,
   ariaLabel,
-  showCheck = true,
+  showCheck = false,
   scrollable = false,
   size = "md",
   className,
@@ -447,7 +447,7 @@ export function SlidingPillTabs<T extends string>({
             width: `${indicator.width}px`,
             transform: `translate3d(${indicator.left}px, 0, 0)`,
           }}
-          className="pointer-events-none absolute inset-y-1 left-0 rounded-md bg-surface shadow-[0_1px_3px_var(--shadow-color-soft)] ring-1 ring-accent-indigo/55 transition-[transform,width] duration-200 ease-out"
+          className="pointer-events-none absolute inset-y-1 left-0 rounded-md bg-surface shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-border-strong transition-[transform,width] duration-200 ease-out"
         />
       )}
 

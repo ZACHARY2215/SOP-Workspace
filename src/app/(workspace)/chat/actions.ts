@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
+import { getVerifiedClaims } from "@/lib/auth/claims";
 import { canCreateOrEditSop, canManageTeam } from "@/lib/auth/permissions";
 import { createWorkspaceNotifications } from "@/lib/notifications/emit";
 import {
@@ -26,25 +27,26 @@ import {
 } from "@/lib/validations/chat";
 import { uuidSchema } from "@/lib/validations/sop";
 
+const CHAT_CHANNEL_COLUMNS =
+  "id, slug, name, description, type, is_announcement, dm_key, created_by, created_at, last_message_at";
+
 async function getAuthorizedChatSession() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const claimsUser = await getVerifiedClaims(supabase);
 
-  if (!user) {
+  if (!claimsUser) {
     return { error: "Your session expired. Sign in again." as const };
   }
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, full_name, email")
-    .eq("id", user.id)
+    .eq("id", claimsUser.userId)
     .maybeSingle();
 
   return {
     supabase,
-    userId: user.id,
+    userId: claimsUser.userId,
     displayName:
       profile?.full_name?.trim() || profile?.email?.trim() || "Teammate",
     role: (profile?.role ?? "worker") as UserRole,
@@ -102,7 +104,7 @@ export async function createChannelAction(
       is_announcement: parsed.data.isAnnouncement,
       created_by: userId,
     })
-    .select("*")
+    .select(CHAT_CHANNEL_COLUMNS)
     .single();
 
   if (insertError || !channel) {
@@ -150,7 +152,11 @@ export async function startOrGetDmAction(
   const db = isServiceRoleConfigured() ? createAdminClient() : supabase;
 
   const [{ data: existing }, { data: targetProfile }] = await Promise.all([
-    db.from("chat_channels").select("*").eq("dm_key", dmKey).maybeSingle(),
+    db
+      .from("chat_channels")
+      .select(CHAT_CHANNEL_COLUMNS)
+      .eq("dm_key", dmKey)
+      .maybeSingle(),
     db
       .from("profiles")
       .select("id, full_name, email")
@@ -188,14 +194,14 @@ export async function startOrGetDmAction(
       dm_key: dmKey,
       created_by: userId,
     })
-    .select("*")
+    .select(CHAT_CHANNEL_COLUMNS)
     .single();
 
   if (createError || !created) {
     // Handle concurrent DM creation race cleanly
     const { data: retryExisting } = await db
       .from("chat_channels")
-      .select("*")
+      .select(CHAT_CHANNEL_COLUMNS)
       .eq("dm_key", dmKey)
       .maybeSingle();
 

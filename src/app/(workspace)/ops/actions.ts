@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { recordAuditEvent } from "@/lib/audit/log";
+import { getVerifiedClaims } from "@/lib/auth/claims";
 import { canCreateOrEditSop } from "@/lib/auth/permissions";
 import {
   CACHE_TAGS,
@@ -15,18 +16,16 @@ import { requestDraftChangesSchema } from "@/lib/validations/workspace-features"
 
 async function requireOpsManager() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const claimsUser = await getVerifiedClaims(supabase);
 
-  if (!user) {
+  if (!claimsUser) {
     return { error: "Your session expired. Sign in again." as const };
   }
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("role")
-    .eq("id", user.id)
+    .eq("id", claimsUser.userId)
     .maybeSingle();
 
   const role = (profile?.role ?? "worker") as UserRole;
@@ -36,7 +35,7 @@ async function requireOpsManager() {
     };
   }
 
-  return { supabase, userId: user.id, role };
+  return { supabase, userId: claimsUser.userId, role };
 }
 
 export async function approveDraftSopAction(

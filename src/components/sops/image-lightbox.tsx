@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { StorageImage } from "@/components/ui/storage-image";
 
 interface ImageLightboxProps {
   imageUrl: string | null;
@@ -86,11 +87,14 @@ export function ImageLightbox({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <StorageImage
             src={imageUrl}
             alt={caption || "Step visual full preview"}
-            className="max-h-[82svh] max-w-[90vw] rounded-[10px] bg-background object-contain shadow-[0_18px_48px_var(--shadow-color-strong)]"
+            width={1600}
+            height={900}
+            sizes="90vw"
+            priority
+            className="h-auto w-auto max-h-[82svh] max-w-[90vw] rounded-[10px] bg-background object-contain shadow-[0_18px_48px_var(--shadow-color-strong)]"
           />
 
           {caption && (

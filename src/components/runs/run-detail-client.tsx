@@ -21,6 +21,7 @@ import { RichTextContent } from "@/components/sops/rich-text-content";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StorageImage } from "@/components/ui/storage-image";
 import { formatRelativeDate } from "@/lib/auth/permissions";
 import type { LoadedSopRunDetail } from "@/lib/runs/queries";
 import { cn } from "@/lib/utils";
@@ -263,10 +264,13 @@ export function RunDetailClient({
 
               {step.signedImageUrl && (
                 <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#12141B] ring-1 ring-border/70">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <StorageImage
                     src={step.signedImageUrl}
                     alt={step.stepTitleSnapshot}
+                    width={1600}
+                    height={900}
+                    sizes="(max-width: 768px) 100vw, 768px"
+                    priority={idx === 0}
                     className="h-full w-full object-contain"
                   />
                   {step.calloutBox && (

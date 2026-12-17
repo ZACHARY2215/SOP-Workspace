@@ -22,6 +22,7 @@ import { RichTextEditor } from "@/components/sops/rich-text-editor";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { StorageImage } from "@/components/ui/storage-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import { usePlatformShortcut } from "@/lib/hooks/use-platform-shortcut";
 import {
@@ -401,11 +402,13 @@ export function StepBuilderCard({
                 isDrawingHighlight && "cursor-crosshair select-none ring-2 ring-accent-indigo"
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <StorageImage
                 src={step.previewUrl}
                 alt={step.title.trim() || `Step ${index + 1} visual`}
-                className="mx-auto aspect-video w-full object-contain pointer-events-none select-none"
+                width={1600}
+                height={900}
+                sizes="(max-width: 768px) 100vw, 768px"
+                className="mx-auto aspect-video h-auto w-full object-contain pointer-events-none select-none"
               />
 
               {/* Spotlight Callout Overlay */}

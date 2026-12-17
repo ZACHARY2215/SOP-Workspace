@@ -42,7 +42,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   EmptyStateGuide,
   ExpandableSearchInput,
-  MagneticButton,
   SlidingPillTabs,
 } from "@/components/ui/interaction-kit";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -578,7 +577,7 @@ export function DashboardFeed({
         onMouseEnter={() => prefetchSop(sop.id)}
         onFocus={() => prefetchSop(sop.id)}
         className={cn(
-          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft),0_3px_10px_var(--shadow-color-soft)] transition-[background-color,transform] duration-150 hover:-translate-y-[1px] hover:bg-surface-elevated sm:flex-row sm:items-center",
+          "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70 transition-colors duration-150 hover:bg-surface-elevated sm:flex-row sm:items-center",
           isMenuOpen && "z-20",
           pulsedSopId === sop.id && "animate-success-pulse ring-1 ring-[var(--emerald-badge-border)]",
           isKeyboardFocused &&
@@ -865,7 +864,9 @@ export function DashboardFeed({
     );
   };
 
-  const categoryTabs = useMemo(
+  const categoryTabs = useMemo<
+    Array<{ id: string; label: string; count?: number }>
+  >(
     () => [
       { id: "all", label: "All", count: sops.length },
       ...categories.map((c) => ({ id: c.id, label: c.name })),
@@ -875,7 +876,7 @@ export function DashboardFeed({
 
   return (
     <div className="animate-mask-reveal mx-auto w-full max-w-5xl space-y-7 px-4 py-6 sm:px-8 sm:py-7">
-      {/* Top Bar: Title + Expandable Search + Consistent Primary CTA Slot */}
+      {/* Top Bar: Title + Expandable Search (Primary creation action lives cleanly in sidebar/mobile bar) */}
       <header className="space-y-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1">
@@ -887,41 +888,48 @@ export function DashboardFeed({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
-            <ExpandableSearchInput
-              inputRef={searchInputRef}
-              value={searchQuery}
-              onChange={setSearchQuery}
-              onClear={() => setSearchQuery("")}
-              label="Search SOPs"
-              placeholder="Search SOPs or steps..."
-              shortcutHint="/"
-            />
-            {canAuthor && (
-              <MagneticButton className="hidden sm:inline-flex">
-                <Link
-                  href="/sops/new"
-                  className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_1px_2px_var(--shadow-color-soft),0_2px_8px_var(--shadow-color-soft)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Plus className="h-4 w-4 stroke-[2.25]" aria-hidden="true" />
-                  <span>{canCreateOrEdit ? "New SOP" : "Propose SOP"}</span>
-                </Link>
-              </MagneticButton>
-            )}
-          </div>
+          <ExpandableSearchInput
+            inputRef={searchInputRef}
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onClear={() => setSearchQuery("")}
+            label="Search SOPs"
+            placeholder="Search SOPs or steps..."
+            shortcutHint="/"
+          />
         </div>
 
-        {/* Category Filter Tabs + Manager/CEO Status Switcher */}
+        {/* Clean Flat Category Filter Buttons (no side gradient fade) + Status Segmented Control */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <SlidingPillTabs
-              ariaLabel="Filter by category"
-              items={categoryTabs}
-              value={selectedCategoryId}
-              onChange={setSelectedCategoryId}
-              scrollable
-              size="sm"
-            />
+          <div
+            role="group"
+            aria-label="Filter by category"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+          >
+            {categoryTabs.map((cat) => {
+              const selected = selectedCategoryId === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setSelectedCategoryId(cat.id)}
+                  className={cn(
+                    "inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                    selected
+                      ? "bg-surface-hover text-foreground ring-1 ring-inset ring-border-strong"
+                      : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+                  )}
+                >
+                  <span>{cat.label}</span>
+                  {typeof cat.count === "number" && (
+                    <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {cat.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
@@ -941,6 +949,7 @@ export function DashboardFeed({
             {canCreateOrEdit && sops.length > 0 && (
               <SlidingPillTabs
                 ariaLabel="Filter by status"
+                showCheck={false}
                 size="sm"
                 items={[
                   { id: "all", label: "All" },
@@ -958,8 +967,8 @@ export function DashboardFeed({
       {/* Saved & Recently Viewed Quick Strip */}
       {quickAccessItems.length > 0 && !hasActiveFilters && (
         <section aria-label="Saved and recently viewed" className="space-y-2.5">
-          <p className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-            Saved &amp; Recent
+          <p className="px-1 text-xs font-medium text-muted-foreground">
+            Saved &amp; recent
           </p>
           <div className="scroll-mask-x flex items-center gap-2 overflow-x-auto pb-1">
             {quickAccessItems.map(({ sop, kind }) => (
@@ -1083,9 +1092,9 @@ export function DashboardFeed({
           {pinnedSops.length > 0 && (
             <section aria-label="Pinned SOPs" className="space-y-3">
               <div className="flex items-baseline justify-between gap-4 px-1">
-                <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-accent-indigo">
-                  <Pin className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Pinned &amp; Critical</span>
+                <h2 className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Pin className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  <span>Pinned &amp; critical</span>
                 </h2>
                 <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
                   {pinnedSops.length}{" "}
@@ -1103,7 +1112,7 @@ export function DashboardFeed({
           {groupedSections.map(({ category, items }) => (
             <section key={category.id} className="space-y-3">
               <div className="flex items-baseline justify-between gap-4 px-1">
-                <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                <h2 className="text-xs font-medium text-muted-foreground">
                   {category.name}
                 </h2>
                 <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
