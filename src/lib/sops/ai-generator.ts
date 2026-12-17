@@ -7,11 +7,13 @@ if (typeof window !== "undefined") {
 }
 
 const GEMINI_MODEL_CHAIN = [
-  "gemini-3.5-flash-lite",
-  "gemini-3.5-flash",
-  "gemini-3.8-flash",
   "gemini-3-flash-preview",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
 ] as const;
+
+const GEMINI_TIMEOUT_MS = 12_000;
 
 function extractCleanGeminiError(rawBody: string, status: number, statusText: string): string {
   if (status === 429) {
@@ -124,6 +126,7 @@ async function callGeminiWithModel(
       },
     }),
     cache: "no-store",
+    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
   });
 }
 
@@ -143,7 +146,23 @@ async function callGeminiJson(input: string | GeminiPart[]): Promise<unknown> {
 
   for (let i = 0; i < GEMINI_MODEL_CHAIN.length; i++) {
     const model = GEMINI_MODEL_CHAIN[i];
-    res = await callGeminiWithModel(model, parts, apiKey);
+    try {
+      res = await callGeminiWithModel(model, parts, apiKey);
+    } catch (err) {
+      const isLast = i === GEMINI_MODEL_CHAIN.length - 1;
+      if (isLast) {
+        const isTimeout =
+          err instanceof Error &&
+          (err.name === "TimeoutError" || err.name === "AbortError");
+        throw new Error(
+          isTimeout
+            ? "Gemini AI timed out under high demand. Please retry in a few seconds."
+            : "Network error reaching Gemini AI. Please retry."
+        );
+      }
+      continue;
+    }
+
     if (res.ok) break;
 
     lastBody = await res.text().catch(() => "");
@@ -157,7 +176,7 @@ async function callGeminiJson(input: string | GeminiPart[]): Promise<unknown> {
       throw new Error(extractCleanGeminiError(lastBody, res.status, res.statusText));
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await new Promise((resolve) => setTimeout(resolve, 300));
   }
 
   if (!res || !res.ok) {
