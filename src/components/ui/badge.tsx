@@ -10,9 +10,9 @@ const badgeVariants = cva(
         default: "bg-surface-hover text-foreground",
         muted: "bg-surface-elevated text-muted-foreground",
         indigo:
-          "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)]",
+          "bg-[var(--indigo-badge-bg)] text-[var(--indigo-badge-text)] ring-1 ring-inset ring-[var(--indigo-badge-border)]",
         draft:
-          "bg-[var(--draft-bg)] text-[var(--draft-text)]",
+          "bg-[var(--draft-bg)] text-[var(--draft-text)] ring-1 ring-inset ring-[var(--draft-border)]",
       },
     },
     defaultVariants: {

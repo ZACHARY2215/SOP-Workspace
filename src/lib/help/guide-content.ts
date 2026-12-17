@@ -12,6 +12,7 @@ export interface GuideFeatureItem {
   title: string;
   summary: string;
   badge: string;
+  visualCaption: string;
   roles: GuideRoleFilter[];
   route?: string;
   routeLabel?: string;
@@ -62,6 +63,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Find any Standard Operating Procedure in milliseconds using live keyword search, category filters, keyboard row navigation, and Ask Workspace AI.",
     badge: "Core Workspace",
+    visualCaption:
+      "Press / to search or Ctrl+K / Cmd+K anywhere to launch Quick Jump & Ask Workspace AI.",
     roles: ["all", "worker", "manager", "ceo"],
     route: "/",
     routeLabel: "Dashboard",
@@ -84,6 +87,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Follow procedures in three dedicated viewing modes: step-by-step Guided focus, full-scroll checklist with jump rail, or automatic Watch Video walkthroughs.",
     badge: "Execution",
+    visualCaption:
+      "Primary actions (Start Run, Edit, •••) sit beside the title; purple spotlights call out target buttons.",
     roles: ["all", "worker", "manager", "ceo"],
     steps: [
       "Open any SOP from the Dashboard or Training Tracks, then pick your preferred mode under the title: Guided, Full View, or Watch Video.",
@@ -103,6 +108,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Turn rough instructions into structured, formatted, screenshot-guided SOPs using the AI Draft Wizard, clipboard image paste, Auto-Spotlight, and rich text formatting.",
     badge: "Authoring",
+    visualCaption:
+      "Combine AI Draft, 16:9 pasted screenshots, Auto-Spotlight, and rich text formatting in one card.",
     roles: ["all", "worker", "manager", "ceo"],
     route: "/sops/new",
     routeLabel: "SOP Builder",
@@ -125,6 +132,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Launch named checklist instances of any published SOP to record real execution progress step by step with timestamps.",
     badge: "Checklists",
+    visualCaption:
+      "Each named run saves step-by-step checkoffs and completion timestamps to your workspace.",
     roles: ["all", "worker", "manager", "ceo"],
     route: "/runs",
     routeLabel: "SOP Runs",
@@ -145,6 +154,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Group SOPs into ordered role-onboarding tracks and confirm team understanding with built-in end-of-SOP quizzes and attempt tracking.",
     badge: "Onboarding",
+    visualCaption:
+      "Tracks guide teammates through ordered SOP modules ending in scored Knowledge Check quizzes.",
     roles: ["all", "worker", "manager", "ceo"],
     route: "/tracks",
     routeLabel: "Training Tracks",
@@ -165,6 +176,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Collaborate in real time with workspace channels, leadership-only rooms, 1-on-1 Direct Messages, @mentions, and pasted screenshots.",
     badge: "Collaboration",
+    visualCaption:
+      "Discuss SOP updates in public or private channels with @mentions and Ctrl+V pasted screenshots.",
     roles: ["all", "manager", "ceo", "worker"],
     route: "/chat",
     routeLabel: "Team Chat",
@@ -185,6 +198,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Review worker-proposed drafts, resolve outdated-step flags, verify SOP freshness past 90 days, and audit quiz & acknowledgment completion.",
     badge: "Governance",
+    visualCaption:
+      "Managers & CEOs approve proposals, clear step flags, verify >90d SOPs, and spot quiz struggles.",
     roles: ["all", "manager", "ceo"],
     route: "/ops",
     routeLabel: "Ops Hub",
@@ -205,6 +220,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Organize procedures cleanly under required Workspace categories so the Dashboard groups related SOPs together.",
     badge: "Structure",
+    visualCaption:
+      "Organize every procedure by platform or department; rename inline or create inside the Builder.",
     roles: ["all", "worker", "manager", "ceo"],
     route: "/categories",
     routeLabel: "Categories",
@@ -224,6 +241,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "CEO control center to invite new team members via email, resend pending invites, promote or change roles, and audit sensitive workspace changes.",
     badge: "CEO Admin",
+    visualCaption:
+      "Track Pending vs Confirmed members, update roles safely, and audit sensitive workspace events.",
     roles: ["all", "ceo"],
     route: "/team",
     routeLabel: "Team",
@@ -244,6 +263,8 @@ export const GUIDE_FEATURES: readonly GuideFeatureItem[] = [
     summary:
       "Customize your profile, avatar, password, Light/Dark theme, notification inbox, and desktop app-wide custom right-click menu.",
     badge: "Personalization",
+    visualCaption:
+      "Right-click for editor formatting & quick actions, or hold Shift + Right-click for the browser menu.",
     roles: ["all", "worker", "manager", "ceo"],
     route: "/account",
     routeLabel: "Account Settings",

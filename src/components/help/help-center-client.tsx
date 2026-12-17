@@ -17,6 +17,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { GuideIllustration } from "@/components/help/guide-illustration";
 import { TourVideoModal } from "@/components/layout/tour-video-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -372,74 +373,84 @@ export function HelpCenterClient({ userRole }: HelpCenterClientProps) {
                       )}
                     >
                       <div className="overflow-hidden">
-                        <div className="space-y-4 border-t border-border/70 px-5 py-4">
-                          <div className="space-y-2">
-                            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                              How to use it
-                            </p>
-                            <ol className="space-y-2">
-                              {item.steps.map((stepText, idx) => (
-                                <li
-                                  key={idx}
-                                  className="flex max-w-[65ch] items-start gap-2.5 text-sm leading-relaxed text-[var(--foreground-body)]"
-                                >
-                                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-surface-elevated font-mono text-[11px] font-semibold tabular-nums text-foreground">
-                                    {idx + 1}
-                                  </span>
-                                  <span>{stepText}</span>
-                                </li>
-                              ))}
-                            </ol>
+                        <div className="grid gap-5 border-t border-border/70 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+                          <div className="order-first lg:order-last">
+                            <GuideIllustration
+                              featureId={item.id}
+                              title={item.title}
+                              caption={item.visualCaption}
+                            />
                           </div>
 
-                          {item.tips.length > 0 && (
-                            <div className="rounded-md bg-surface-elevated/70 p-3.5 ring-1 ring-inset ring-border/70 space-y-1.5">
-                              <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                <Sparkles
-                                  className="h-3.5 w-3.5 text-accent-indigo"
-                                  aria-hidden="true"
-                                />
-                                <span>Tips</span>
+                          <div className="space-y-4">
+                            <div className="space-y-2">
+                              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                                How to use it
                               </p>
-                              <ul className="space-y-1">
-                                {item.tips.map((tip, idx) => (
+                              <ol className="space-y-2">
+                                {item.steps.map((stepText, idx) => (
                                   <li
                                     key={idx}
-                                    className="max-w-[65ch] text-xs leading-relaxed text-muted-foreground"
+                                    className="flex max-w-[65ch] items-start gap-2.5 text-sm leading-relaxed text-[var(--foreground-body)]"
                                   >
-                                    • {tip}
+                                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-surface-elevated font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                                      {idx + 1}
+                                    </span>
+                                    <span>{stepText}</span>
                                   </li>
                                 ))}
-                              </ul>
+                              </ol>
                             </div>
-                          )}
 
-                          {item.route && item.routeLabel && (
-                            <div className="flex items-center justify-end pt-1">
-                              {canOpenRoute ? (
-                                <Link
-                                  href={item.route}
-                                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-xs font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <span>Open {item.routeLabel}</span>
-                                  <ArrowRight
-                                    className="h-3.5 w-3.5"
+                            {item.tips.length > 0 && (
+                              <div className="rounded-md bg-surface-elevated/70 p-3.5 ring-1 ring-inset ring-border/70 space-y-1.5">
+                                <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                  <Sparkles
+                                    className="h-3.5 w-3.5 text-accent-indigo"
                                     aria-hidden="true"
                                   />
-                                </Link>
-                              ) : (
-                                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                                  <Lock
-                                    className="h-3.5 w-3.5"
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    {restrictedLabel} access required
+                                  <span>Tips</span>
+                                </p>
+                                <ul className="space-y-1">
+                                  {item.tips.map((tip, idx) => (
+                                    <li
+                                      key={idx}
+                                      className="max-w-[65ch] text-xs leading-relaxed text-muted-foreground"
+                                    >
+                                      • {tip}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {item.route && item.routeLabel && (
+                              <div className="flex items-center justify-start pt-1 lg:justify-end">
+                                {canOpenRoute ? (
+                                  <Link
+                                    href={item.route}
+                                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-xs font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    <span>Open {item.routeLabel}</span>
+                                    <ArrowRight
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                  </Link>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    <Lock
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {restrictedLabel} access required
+                                    </span>
                                   </span>
-                                </span>
-                              )}
-                            </div>
-                          )}
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
