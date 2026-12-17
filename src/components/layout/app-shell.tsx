@@ -30,6 +30,7 @@ import {
 } from "@/components/layout/notification-bell";
 import { TourVideoModal } from "@/components/layout/tour-video-modal";
 import { BrandMark } from "@/components/ui/brand-mark";
+import { ContextMenuProvider } from "@/components/ui/context-menu";
 import { MorphIcon } from "@/components/ui/interaction-kit";
 import { NavLink } from "@/components/ui/nav-link";
 import { StorageImage } from "@/components/ui/storage-image";
@@ -198,7 +199,12 @@ export function AppShell({ profile, children }: AppShellProps) {
     );
 
   return (
-    <div className="min-h-svh bg-background text-foreground flex">
+    <ContextMenuProvider
+      onOpenCommandPalette={() => setCommandOpen(true)}
+      onOpenShortcuts={() => setShortcutsOpen(true)}
+      canCreateSop={canCreate}
+    >
+      <div className="min-h-svh bg-background text-foreground flex">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:ring-2 focus:ring-ring focus:shadow-[0_4px_12px_var(--shadow-color-strong)]"
@@ -822,6 +828,7 @@ export function AppShell({ profile, children }: AppShellProps) {
         onOpenItem={handleOpenItem}
         onMarkAllRead={handleMarkAllRead}
       />
-    </div>
+      </div>
+    </ContextMenuProvider>
   );
 }

@@ -80,9 +80,9 @@ export const RICH_TEXT_HIGHLIGHTS: readonly RichTextOption[] = [
 ];
 
 const ALLOWED_TEXT_COLOR_REGEX =
-  /^var\(--rt-text-(indigo|emerald|amber|rose|muted)\)$/;
+  /^\s*var\(--rt-text-(indigo|emerald|amber|rose|muted)\)\s*$/;
 const ALLOWED_HIGHLIGHT_BG_REGEX =
-  /^var\(--rt-hl-(amber|indigo|emerald|rose)\)$/;
+  /^\s*var\(--rt-hl-(amber|indigo|emerald|rose)\)\s*$/;
 
 const BLOCK_HTML_HINT_REGEX =
   /<\s*(p|ul|ol|li|blockquote|strong|b|em|i|u|s|code|mark|span|br)\b/i;

@@ -14,9 +14,11 @@ import {
   Bookmark,
   Clock,
   Copy,
+  ExternalLink,
   FileText,
   Flag,
   History,
+  Link2,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -39,6 +41,10 @@ import { SopCoachmark } from "@/components/sops/sop-coachmark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  type ContextMenuEntry,
+  useContextMenu,
+} from "@/components/ui/context-menu";
 import {
   EmptyStateGuide,
   ExpandableSearchInput,
@@ -107,6 +113,7 @@ export function DashboardFeed({
   userRole,
 }: DashboardFeedProps) {
   const router = useRouter();
+  const { openContextMenu } = useContextMenu();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const prefetchedSopsRef = useRef<Set<string>>(new Set());
@@ -576,6 +583,104 @@ export function DashboardFeed({
         }}
         onMouseEnter={() => prefetchSop(sop.id)}
         onFocus={() => prefetchSop(sop.id)}
+        onContextMenu={(event) => {
+          if (event.shiftKey) return;
+          const sopUrl = `${window.location.origin}/sops/${sop.id}`;
+          const entries: ContextMenuEntry[] = [
+            {
+              type: "item",
+              id: `row-open-${sop.id}`,
+              label: "Open SOP",
+              icon: <FileText className="h-3.5 w-3.5" aria-hidden="true" />,
+              onSelect: () => router.push(`/sops/${sop.id}`),
+            },
+            {
+              type: "item",
+              id: `row-newtab-${sop.id}`,
+              label: "Open in new tab",
+              icon: <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />,
+              onSelect: () =>
+                window.open(`/sops/${sop.id}`, "_blank", "noopener,noreferrer"),
+            },
+            {
+              type: "item",
+              id: `row-copy-${sop.id}`,
+              label: "Copy SOP link",
+              icon: <Link2 className="h-3.5 w-3.5" aria-hidden="true" />,
+              onSelect: () => {
+                void navigator.clipboard
+                  .writeText(sopUrl)
+                  .then(() => toast.success("Copied SOP link"))
+                  .catch(() =>
+                    toast.error("Unable to access clipboard from your browser.")
+                  );
+              },
+            },
+            { type: "separator", id: `row-sep-1-${sop.id}` },
+            {
+              type: "item",
+              id: `row-bookmark-${sop.id}`,
+              label: isBookmarked ? "Remove bookmark" : "Bookmark SOP",
+              icon: <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />,
+              checked: isBookmarked,
+              onSelect: () => void handleToggleBookmark(sop),
+            },
+          ];
+
+          if (canEditRow) {
+            entries.push(
+              {
+                type: "item",
+                id: `row-edit-${sop.id}`,
+                label: "Edit SOP",
+                icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
+                onSelect: () => router.push(`/sops/${sop.id}/edit`),
+              },
+              {
+                type: "item",
+                id: `row-status-${sop.id}`,
+                label:
+                  sop.status === "published" ? "Move to drafts" : "Publish",
+                disabled: isTogglingThis,
+                icon: <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
+                onSelect: () => void handleToggleStatus(sop),
+              },
+              {
+                type: "item",
+                id: `row-pin-${sop.id}`,
+                label: sop.is_pinned ? "Unpin" : "Pin to Dashboard",
+                disabled: isPinningThis,
+                icon: <Pin className="h-3.5 w-3.5" aria-hidden="true" />,
+                checked: sop.is_pinned,
+                onSelect: () => void handleTogglePin(sop),
+              },
+              {
+                type: "item",
+                id: `row-dup-${sop.id}`,
+                label: "Duplicate as draft",
+                disabled: isDuplicatingThis,
+                icon: <Copy className="h-3.5 w-3.5" aria-hidden="true" />,
+                onSelect: () => void handleDuplicate(sop),
+              }
+            );
+          }
+
+          if (showDelete) {
+            entries.push(
+              { type: "separator", id: `row-sep-del-${sop.id}` },
+              {
+                type: "item",
+                id: `row-del-${sop.id}`,
+                label: "Delete SOP",
+                destructive: true,
+                icon: <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />,
+                onSelect: () => setSopToDelete(sop),
+              }
+            );
+          }
+
+          openContextMenu(event, entries, sop.title);
+        }}
         className={cn(
           "group relative flex flex-col justify-between gap-3 rounded-lg bg-surface px-5 py-3.5 shadow-[0_1px_2px_var(--shadow-color-soft)] ring-1 ring-inset ring-border/70 transition-colors duration-150 hover:bg-surface-elevated sm:flex-row sm:items-center",
           isMenuOpen && "z-20",

@@ -307,6 +307,7 @@ select:autofill:focus-visible {
   .animate-mask-reveal,
   .animate-sheet-up,
   .animate-fade-in-scrim,
+  .animate-context-menu-in,
   .origin-menu-tr,
   .origin-menu-tl,
   .origin-menu-br,
@@ -476,6 +477,21 @@ select:autofill:focus-visible {
   animation: fade-in-scrim 180ms var(--ease-out) both;
 }
 
+@keyframes context-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-context-menu-in {
+  animation: context-menu-in 130ms var(--ease-out) both;
+}
+
 /* Horizontal scrollable rails with touch rubberband (no edge gradient fade) */
 .scroll-mask-x {
   -webkit-overflow-scrolling: touch;
@@ -550,6 +566,22 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
+/* Editor surface fills its card; only the text keeps the 65ch measure.
+   The card owns the focus ring (focus-within), so the editable region never
+   draws a second, misaligned outline. */
+.ProseMirror.sop-prose {
+  max-width: none;
+}
+
+.ProseMirror.sop-prose > * {
+  max-width: 65ch;
+}
+
+.ProseMirror:focus,
+.ProseMirror:focus-visible {
+  outline: none;
+}
+
 .sop-prose > * + * {
   margin-top: 0.55em;
 }
@@ -565,22 +597,30 @@ dialog::backdrop {
 .sop-prose strong,
 .sop-prose b {
   font-weight: 600;
-  color: var(--foreground);
+  color: inherit;
+}
+
+.sop-prose em,
+.sop-prose i {
+  font-style: italic;
 }
 
 .sop-prose u {
+  text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1.5px;
 }
 
 .sop-prose s {
+  text-decoration: line-through;
   opacity: 0.78;
 }
 
 .sop-prose code {
   font-family: var(--font-mono);
   font-size: 0.875em;
-  background-color: var(--surface-elevated);
+  background-color: var(--surface-hover);
+  border: 1px solid var(--border);
   color: var(--foreground);
   padding: 0.12em 0.42em;
   border-radius: 4px;

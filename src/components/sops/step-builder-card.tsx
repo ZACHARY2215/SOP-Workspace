@@ -20,6 +20,10 @@ import {
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/sops/rich-text-editor";
 import { SopCoachmark } from "@/components/sops/sop-coachmark";
+import {
+  type ContextMenuEntry,
+  useContextMenu,
+} from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StorageImage } from "@/components/ui/storage-image";
@@ -107,6 +111,7 @@ export function StepBuilderCard({
   onMoveDown,
   onRemoveStep,
 }: StepBuilderCardProps) {
+  const { openContextMenu } = useContextMenu();
   const { formatShortcut } = usePlatformShortcut();
   const pasteShortcut = formatShortcut("V");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -275,6 +280,58 @@ export function StepBuilderCard({
       onFocusCapture={onFocusCard}
       onPointerDown={onFocusCard}
       onPaste={handlePaste}
+      onContextMenu={(event) => {
+        if (event.shiftKey) return;
+        const targetEl = event.target as HTMLElement | null;
+        if (
+          targetEl?.closest(
+            'input, textarea, [contenteditable="true"], .ProseMirror'
+          )
+        ) {
+          return;
+        }
+        const entries: ContextMenuEntry[] = [
+          {
+            type: "item",
+            id: `builder-up-${step.id}`,
+            label: "Move step up",
+            icon: <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />,
+            disabled: index === 0 || disabled,
+            onSelect: onMoveUp,
+          },
+          {
+            type: "item",
+            id: `builder-down-${step.id}`,
+            label: "Move step down",
+            icon: <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />,
+            disabled: index === total - 1 || disabled,
+            onSelect: onMoveDown,
+          },
+        ];
+        if (step.previewUrl) {
+          entries.push({
+            type: "item",
+            id: `builder-rm-img-${step.id}`,
+            label: "Remove screenshot",
+            icon: <X className="h-3.5 w-3.5" aria-hidden="true" />,
+            disabled,
+            onSelect: onRemoveImage,
+          });
+        }
+        entries.push(
+          { type: "separator", id: `builder-sep-${step.id}` },
+          {
+            type: "item",
+            id: `builder-del-${step.id}`,
+            label: "Delete step",
+            destructive: true,
+            icon: <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />,
+            disabled: total <= 1 || disabled,
+            onSelect: onRemoveStep,
+          }
+        );
+        openContextMenu(event, entries, `Step ${index + 1}`);
+      }}
       aria-label={`Step ${index + 1}`}
       className={cn(
         "rounded-[10px] bg-surface p-4 sm:p-5 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] ring-1 ring-inset transition-[opacity,box-shadow] duration-200 space-y-4",

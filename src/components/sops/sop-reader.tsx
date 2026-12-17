@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Flag,
   LayoutList,
   Link2,
@@ -48,6 +49,10 @@ import { VersionHistoryDialog } from "@/components/sops/version-history-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  type ContextMenuEntry,
+  useContextMenu,
+} from "@/components/ui/context-menu";
 import {
   MagneticButton,
   MorphIcon,
@@ -92,6 +97,7 @@ export function SopReader({
   userDisplayName,
 }: SopReaderProps) {
   const router = useRouter();
+  const { openContextMenu } = useContextMenu();
   const storageKey = `sop_progress_${sop.id}`;
   const isManagerOrCeo = userRole !== "worker";
 
@@ -739,6 +745,89 @@ export function SopReader({
                 <li
                   key={step.id}
                   id={`step-${stepNum}`}
+                  onContextMenu={(event) => {
+                    if (event.shiftKey) return;
+                    const selected = window.getSelection()?.toString().trim() ?? "";
+                    const entries: ContextMenuEntry[] = [];
+                    if (selected) {
+                      entries.push(
+                        {
+                          type: "item",
+                          id: `step-copy-sel-${step.id}`,
+                          label: "Copy selected text",
+                          icon: <Copy className="h-3.5 w-3.5" aria-hidden="true" />,
+                          onSelect: () => {
+                            void navigator.clipboard
+                              .writeText(selected)
+                              .then(() => toast.success("Copied selection"))
+                              .catch(() =>
+                                toast.error("Unable to access clipboard.")
+                              );
+                          },
+                        },
+                        { type: "separator", id: `step-sep-${step.id}` }
+                      );
+                    }
+                    entries.push(
+                      {
+                        type: "item",
+                        id: `step-toggle-${step.id}`,
+                        label: isChecked
+                          ? "Mark incomplete"
+                          : "Mark step complete",
+                        icon: (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        ),
+                        checked: isChecked,
+                        onSelect: () => toggleStep(step.id),
+                      },
+                      {
+                        type: "item",
+                        id: `step-link-${step.id}`,
+                        label: `Copy link to Step ${stepNum}`,
+                        icon: (
+                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        ),
+                        onSelect: () => void handleCopyStepLink(stepNum),
+                      }
+                    );
+                    if (step.signed_image_url) {
+                      const imgUrl = step.signed_image_url;
+                      entries.push({
+                        type: "item",
+                        id: `step-zoom-${step.id}`,
+                        label: "Zoom screenshot",
+                        icon: (
+                          <Maximize2
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        ),
+                        onSelect: () =>
+                          setLightboxData({
+                            url: imgUrl,
+                            caption: `Step ${stepNum}: ${step.title}`,
+                          }),
+                      });
+                    }
+                    entries.push({
+                      type: "item",
+                      id: `step-flag-${step.id}`,
+                      label: "Flag step for review",
+                      icon: <Flag className="h-3.5 w-3.5" aria-hidden="true" />,
+                      onSelect: () =>
+                        setFlagTarget({
+                          stepId: step.id,
+                          stepTitle: step.title,
+                          stepNumber: stepNum,
+                        }),
+                    });
+                    openContextMenu(
+                      event,
+                      entries,
+                      `Step ${stepNum}: ${step.title}`
+                    );
+                  }}
                   className={cn(
                     "fade-group print-step-card scroll-mt-28 md:scroll-mt-20 rounded-[10px] bg-surface p-5 sm:p-6 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] space-y-4 transition-opacity duration-150",
                     isChecked && "opacity-60"

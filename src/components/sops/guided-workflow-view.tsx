@@ -7,14 +7,20 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   Flag,
   ImagePlus,
   Link2,
   Maximize2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { RichTextContent } from "@/components/sops/rich-text-content";
 import { SopQuizSection } from "@/components/sops/sop-quiz-section";
 import { Button } from "@/components/ui/button";
+import {
+  type ContextMenuEntry,
+  useContextMenu,
+} from "@/components/ui/context-menu";
 import { MorphIcon } from "@/components/ui/interaction-kit";
 import { StorageImage } from "@/components/ui/storage-image";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -54,6 +60,7 @@ export function GuidedWorkflowView({
   onCopyStepLink,
   onQuizPassed,
 }: GuidedWorkflowViewProps) {
+  const { openContextMenu } = useContextMenu();
   const hasQuiz = sop.quizQuestions.length > 0;
   const totalStages = sop.steps.length + (hasQuiz ? 1 : 0);
   const [stageIndex, setStageIndex] = useState(0);
@@ -162,7 +169,79 @@ export function GuidedWorkflowView({
           </div>
         </div>
       ) : activeStep ? (
-        <article className="rounded-[12px] bg-surface p-5 sm:p-8 shadow-[0_1px_2px_var(--shadow-color-soft),0_8px_28px_var(--shadow-color-soft)] space-y-6">
+        <article
+          onContextMenu={(event) => {
+            if (event.shiftKey) return;
+            const selected = window.getSelection()?.toString().trim() ?? "";
+            const entries: ContextMenuEntry[] = [];
+            if (selected) {
+              entries.push(
+                {
+                  type: "item",
+                  id: `guided-copy-sel-${activeStep.id}`,
+                  label: "Copy selected text",
+                  icon: <Copy className="h-3.5 w-3.5" aria-hidden="true" />,
+                  onSelect: () => {
+                    void navigator.clipboard
+                      .writeText(selected)
+                      .then(() => toast.success("Copied selection"))
+                      .catch(() => toast.error("Unable to access clipboard."));
+                  },
+                },
+                { type: "separator", id: `guided-sep-${activeStep.id}` }
+              );
+            }
+            entries.push(
+              {
+                type: "item",
+                id: `guided-toggle-${activeStep.id}`,
+                label: isCompleted ? "Mark incomplete" : "Mark step complete",
+                icon: <Check className="h-3.5 w-3.5" aria-hidden="true" />,
+                checked: isCompleted,
+                onSelect: () => onToggleStepComplete(activeStep.id),
+              },
+              {
+                type: "item",
+                id: `guided-link-${activeStep.id}`,
+                label: `Copy link to Step ${stepNum}`,
+                icon: <Link2 className="h-3.5 w-3.5" aria-hidden="true" />,
+                onSelect: () => onCopyStepLink(stepNum),
+              }
+            );
+            if (activeStep.signed_image_url) {
+              const imgUrl = activeStep.signed_image_url;
+              entries.push({
+                type: "item",
+                id: `guided-zoom-${activeStep.id}`,
+                label: "Zoom screenshot",
+                icon: <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />,
+                onSelect: () =>
+                  onOpenLightbox(
+                    imgUrl,
+                    `Step ${stepNum}: ${activeStep.title}`
+                  ),
+              });
+            }
+            entries.push({
+              type: "item",
+              id: `guided-flag-${activeStep.id}`,
+              label: "Flag step for review",
+              icon: <Flag className="h-3.5 w-3.5" aria-hidden="true" />,
+              onSelect: () =>
+                onFlagStep({
+                  stepId: activeStep.id,
+                  stepTitle: activeStep.title,
+                  stepNumber: stepNum,
+                }),
+            });
+            openContextMenu(
+              event,
+              entries,
+              `Step ${stepNum}: ${activeStep.title}`
+            );
+          }}
+          className="rounded-[12px] bg-surface p-5 sm:p-8 shadow-[0_1px_2px_var(--shadow-color-soft),0_8px_28px_var(--shadow-color-soft)] space-y-6"
+        >
           {/* Step Header */}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1.5">
