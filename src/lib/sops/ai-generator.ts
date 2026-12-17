@@ -6,8 +6,29 @@ if (typeof window !== "undefined") {
   throw new Error("ai-generator must only be imported on the server.");
 }
 
-const GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_FALLBACK_MODEL = "gemini-3-flash-preview";
+const GEMINI_MODEL_CHAIN = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.8-flash",
+  "gemini-3-flash-preview",
+] as const;
+
+function extractCleanGeminiError(rawBody: string, status: number, statusText: string): string {
+  if (status === 429) {
+    return "Gemini AI rate limit reached. Wait a moment and retry.";
+  }
+  if (status === 503 || status === 502 || status === 504) {
+    return "Gemini AI is experiencing temporary high demand. Please retry in a few seconds.";
+  }
+  try {
+    const parsed = JSON.parse(rawBody) as { error?: { message?: string } };
+    const msg = parsed.error?.message?.trim();
+    if (msg) return msg;
+  } catch {
+    // Non-JSON response body
+  }
+  return `Gemini AI request failed (${status}): ${rawBody.slice(0, 140) || statusText}`;
+}
 
 type GeminiPart =
   | { text: string }
@@ -117,18 +138,35 @@ async function callGeminiJson(input: string | GeminiPart[]): Promise<unknown> {
   const parts: GeminiPart[] =
     typeof input === "string" ? [{ text: input }] : input;
 
-  let res = await callGeminiWithModel(GEMINI_PRIMARY_MODEL, parts, apiKey);
-  if (res.status === 404 || res.status === 429) {
-    res = await callGeminiWithModel(GEMINI_FALLBACK_MODEL, parts, apiKey);
+  let res: Response | null = null;
+  let lastBody = "";
+
+  for (let i = 0; i < GEMINI_MODEL_CHAIN.length; i++) {
+    const model = GEMINI_MODEL_CHAIN[i];
+    res = await callGeminiWithModel(model, parts, apiKey);
+    if (res.ok) break;
+
+    lastBody = await res.text().catch(() => "");
+    const retryable =
+      res.status === 404 ||
+      res.status === 408 ||
+      res.status === 429 ||
+      res.status >= 500;
+
+    if (!retryable || i === GEMINI_MODEL_CHAIN.length - 1) {
+      throw new Error(extractCleanGeminiError(lastBody, res.status, res.statusText));
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 350));
   }
 
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "");
-    if (res.status === 429) {
-      throw new Error("Gemini AI rate limit reached. Wait a moment and retry.");
-    }
+  if (!res || !res.ok) {
     throw new Error(
-      `Gemini AI request failed (${res.status}): ${errBody.slice(0, 180) || res.statusText}`
+      extractCleanGeminiError(
+        lastBody,
+        res?.status ?? 503,
+        res?.statusText ?? "Unavailable"
+      )
     );
   }
 
