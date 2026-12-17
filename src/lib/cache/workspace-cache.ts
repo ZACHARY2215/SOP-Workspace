@@ -5,6 +5,7 @@ import type {
   DashboardCategory,
   DashboardSop,
 } from "@/components/dashboard/dashboard-feed";
+import type { AskAiCorpusItem } from "@/lib/sops/ai-generator";
 import type { LoadedSop } from "@/lib/sops/queries";
 import { stripHtmlToPlainText } from "@/lib/sops/rich-text";
 import {
@@ -23,6 +24,8 @@ export const CACHE_TAGS = {
   sops: "sops",
   flags: "flags",
   acks: "acks",
+  tracks: "tracks",
+  runs: "runs",
   teamCount: "team-count",
   sop: (id: string) => `sop-${id}`,
 } as const;
@@ -436,10 +439,67 @@ export async function getCachedSopDetail(
   return readCachedSop();
 }
 
+async function fetchPublishedSopCorpus(
+  client: SupabaseClient
+): Promise<AskAiCorpusItem[]> {
+  const { data } = await client
+    .from("sops")
+    .select(
+      "id, title, categories(name), sop_steps(step_order, title, description)"
+    )
+    .eq("status", "published")
+    .order("updated_at", { ascending: false })
+    .limit(60);
+
+  return (data ?? []).map((row) => {
+    const cat = pickSingleRelation(
+      row.categories as EmbeddedCategory | EmbeddedCategory[] | null
+    );
+    const steps = (
+      (row.sop_steps as {
+        step_order: number;
+        title: string;
+        description: string | null;
+      }[] | null) ?? []
+    )
+      .slice()
+      .sort((a, b) => a.step_order - b.step_order)
+      .map((st, idx) => ({
+        stepOrder: idx + 1,
+        title: st.title,
+        descriptionPlain: stripHtmlToPlainText(st.description ?? ""),
+      }));
+
+    return {
+      id: row.id,
+      title: row.title,
+      categoryName: cat?.name ?? "Uncategorized",
+      steps,
+    };
+  });
+}
+
+const getCachedPublishedCorpusAdmin = unstable_cache(
+  async () => fetchPublishedSopCorpus(createAdminClient()),
+  ["workspace-published-sop-corpus"],
+  {
+    revalidate: 180,
+    tags: [CACHE_TAGS.sops, CACHE_TAGS.categories],
+  }
+);
+
 export async function getCachedTeamMembersBasic(): Promise<BasicTeamMember[]> {
   if (!isServiceRoleConfigured()) {
     const supabase = await createClient();
     return fetchTeamMembersBasic(supabase);
   }
   return getCachedTeamBasicAdmin();
+}
+
+export async function getCachedPublishedSopCorpus(): Promise<AskAiCorpusItem[]> {
+  if (!isServiceRoleConfigured()) {
+    const supabase = await createClient();
+    return fetchPublishedSopCorpus(supabase);
+  }
+  return getCachedPublishedCorpusAdmin();
 }

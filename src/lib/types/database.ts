@@ -200,3 +200,58 @@ export interface AuditLog {
   metadata: Record<string, unknown>;
   created_at: string;
 }
+
+export interface TrainingTrack {
+  id: string;
+  title: string;
+  description: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TrainingTrackSop {
+  id: string;
+  track_id: string;
+  sop_id: string;
+  item_order: number;
+}
+
+export interface TrainingTrackAssignment {
+  id: string;
+  track_id: string;
+  target_role: UserRole | null;
+  target_user_id: string | null;
+  due_date: string | null;
+  assigned_by: string | null;
+  created_at: string;
+}
+
+export type SopRunStatus = "in_progress" | "completed";
+
+export interface SopRun {
+  id: string;
+  sop_id: string | null;
+  sop_version: number;
+  sop_title_snapshot: string;
+  run_label: string;
+  started_by: string;
+  status: SopRunStatus;
+  total_steps: number;
+  completed_steps: number;
+  signoff_name: string | null;
+  started_at: string;
+  completed_at: string | null;
+  updated_at: string;
+}
+
+export interface SopRunStep {
+  id: string;
+  run_id: string;
+  step_id: string | null;
+  step_order: number;
+  step_title_snapshot: string;
+  is_completed: boolean;
+  note: string | null;
+  completed_at: string | null;
+}

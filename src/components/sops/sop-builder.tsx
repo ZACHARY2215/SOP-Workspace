@@ -14,7 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { saveSopAction } from "@/app/(workspace)/sops/actions";
+import {
+  autoSpotlightStepAction,
+  saveSopAction,
+} from "@/app/(workspace)/sops/actions";
 import { AiSopWizard } from "@/components/sops/ai-sop-wizard";
 import { CreateCategoryDialog } from "@/components/sops/create-category-dialog";
 import {
@@ -120,6 +123,9 @@ export function SopBuilder({
   });
   const [savingStatus, setSavingStatus] = useState<SopStatus | null>(null);
   const [saveStage, setSaveStage] = useState<string>("");
+  const [autoSpotlightingStepId, setAutoSpotlightingStepId] = useState<
+    string | null
+  >(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [templateBannerDismissed, setTemplateBannerDismissed] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -134,6 +140,8 @@ export function SopBuilder({
   const stepTitleRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const lastAddedStepIdRef = useRef<string | null>(null);
   const objectUrlsRef = useRef<Set<string>>(new Set());
+  const stepsRef = useRef<EditableStep[]>(steps);
+  stepsRef.current = steps;
 
   const initialImagePaths = useMemo(
     () =>
@@ -272,7 +280,107 @@ export function SopBuilder({
     );
   };
 
+  const fileOrUrlToBase64 = async (
+    file: File | null,
+    url: string | null
+  ): Promise<{
+    base64: string;
+    mimeType: "image/webp" | "image/png" | "image/jpeg";
+  } | null> => {
+    let blob: Blob | null = file;
+    if (!blob && url) {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      blob = await res.blob();
+    }
+    if (!blob) return null;
+    if (
+      blob.type !== "image/webp" &&
+      blob.type !== "image/png" &&
+      blob.type !== "image/jpeg"
+    ) {
+      return null;
+    }
+    const mimeType = blob.type;
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result ?? "");
+        const comma = result.indexOf(",");
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    return { base64, mimeType };
+  };
+
+  const handleAutoSpotlight = async (
+    stepId: string,
+    overrideFile?: File,
+    quiet = false
+  ) => {
+    const targetStep = stepsRef.current.find((s) => s.id === stepId);
+    if (!targetStep) return;
+
+    setAutoSpotlightingStepId(stepId);
+    try {
+      const encoded = await fileOrUrlToBase64(
+        overrideFile ?? targetStep.pendingFile,
+        targetStep.previewUrl
+      );
+      if (!encoded) {
+        if (!quiet) {
+          toast.error("Auto-Spotlight supports PNG, JPEG, and WebP visuals.");
+        }
+        return;
+      }
+
+      const result = await autoSpotlightStepAction({
+        stepTitle: targetStep.title.trim() || "Step screenshot",
+        stepDescription: targetStep.description,
+        calloutHint:
+          targetStep.suggestedCalloutLabel?.trim() ||
+          targetStep.imageHint?.trim() ||
+          null,
+        imageBase64: encoded.base64,
+        mimeType: encoded.mimeType,
+      });
+
+      if (result.error) {
+        if (!quiet) toast.error(result.error);
+        return;
+      }
+
+      if (!result.calloutBox) {
+        if (!quiet) {
+          toast.info("No clear single target found — drag a highlight box manually.");
+        }
+        return;
+      }
+
+      handleUpdateCalloutBox(stepId, result.calloutBox);
+      toast.success(
+        quiet
+          ? "AI automatically placed spotlight highlight"
+          : "Spotlight placed on target area"
+      );
+    } finally {
+      setAutoSpotlightingStepId((prev) => (prev === stepId ? null : prev));
+    }
+  };
+
   const handleSelectImage = async (stepId: string, file: File) => {
+    const currentStep = stepsRef.current.find((s) => s.id === stepId);
+    const shouldAutoSpotlight =
+      geminiConfigured &&
+      Boolean(currentStep) &&
+      !currentStep?.calloutBox &&
+      Boolean(
+        currentStep?.suggestedCalloutLabel?.trim() ||
+          currentStep?.imageHint?.trim()
+      );
+
     const normalized = await normalizeSopScreenshot(file);
     objectUrlsRef.current.add(normalized.previewUrl);
     setIsDirty(true);
@@ -291,6 +399,10 @@ export function SopBuilder({
 
     if (normalized.wasNormalized) {
       toast.success("Screenshot auto-fitted to 16:9 WebP");
+    }
+
+    if (shouldAutoSpotlight && normalized.file.type !== "image/gif") {
+      void handleAutoSpotlight(stepId, normalized.file, true);
     }
   };
 
@@ -1010,6 +1122,8 @@ export function SopBuilder({
                 total={steps.length}
                 titleError={validationErrors.stepErrors[step.id]}
                 disabled={isSaving}
+                geminiConfigured={geminiConfigured}
+                isAutoSpotlighting={autoSpotlightingStepId === step.id}
                 showImageCoachmark={tourStep === 2 && index === 0}
                 onCoachmarkNext={advanceTour}
                 onCoachmarkSkip={finishTour}
@@ -1026,6 +1140,7 @@ export function SopBuilder({
                 onChangeCalloutBox={(box) =>
                   handleUpdateCalloutBox(step.id, box)
                 }
+                onAutoSpotlight={() => void handleAutoSpotlight(step.id)}
                 onSelectImage={(file) => handleSelectImage(step.id, file)}
                 onRemoveImage={() => handleRemoveImage(step.id)}
                 onMoveUp={() => handleMoveStep(index, -1)}

@@ -22,6 +22,7 @@ import {
   Maximize2,
   Pencil,
   Pin,
+  Play,
   PlayCircle,
   Printer,
   RotateCcw,
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteSopAction } from "@/app/(workspace)/actions";
+import { startSopRunAction } from "@/app/(workspace)/runs/actions";
 import {
   acknowledgeSopAction,
   duplicateSopAction,
@@ -52,6 +54,7 @@ import { VersionHistoryDialog } from "@/components/sops/version-history-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatRelativeDate, ROLE_META } from "@/lib/auth/permissions";
 import type { LoadedSop, SopWorkspaceExtras } from "@/lib/sops/queries";
@@ -115,7 +118,10 @@ export function SopReader({
     caption: string;
   } | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [startRunOpen, setStartRunOpen] = useState(false);
+  const [runLabel, setRunLabel] = useState("");
 
+  const [isStartingRun, startRunTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isDuplicating, startDuplicateTransition] = useTransition();
   const [isPinning, startPinTransition] = useTransition();
@@ -441,6 +447,24 @@ export function SopReader({
     });
   };
 
+  const handleStartRun = (event: React.FormEvent) => {
+    event.preventDefault();
+    startRunTransition(async () => {
+      const result = await startSopRunAction({
+        sopId: sop.id,
+        runLabel,
+      });
+      if (result.error || !result.runId) {
+        toast.error(result.error ?? "Unable to start SOP run.");
+        return;
+      }
+      toast.success(`Started run "${runLabel}"`);
+      setStartRunOpen(false);
+      setRunLabel("");
+      router.push(`/runs/${result.runId}`);
+    });
+  };
+
   const totalSteps = sop.steps.length;
   const completedCount = completedIds.length;
   const allComplete = totalSteps > 0 && completedCount === totalSteps;
@@ -486,6 +510,21 @@ export function SopReader({
           </nav>
 
           <div className="flex flex-wrap items-center gap-2">
+            {sop.status === "published" && (
+              <Tooltip content="Start a tracked checklist run" side="bottom">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={() => setStartRunOpen(true)}
+                  className="h-9 px-3 text-sm"
+                >
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Start Run</span>
+                </Button>
+              </Tooltip>
+            )}
+
             <Tooltip
               content={isBookmarked ? "Remove bookmark" : "Bookmark SOP"}
               side="bottom"
@@ -1370,6 +1409,84 @@ export function SopReader({
           if (!isDeleting) setDeleteDialogOpen(false);
         }}
       />
+
+      {startRunOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sop-start-run-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#080A12]/75 p-4"
+        >
+          <form
+            onSubmit={handleStartRun}
+            className="w-full max-w-md space-y-4 rounded-xl bg-surface-elevated p-5 shadow-[0_16px_48px_var(--shadow-color-strong)] ring-1 ring-border"
+          >
+            <div className="space-y-1">
+              <h3
+                id="sop-start-run-title"
+                className="text-base font-semibold text-foreground"
+              >
+                Start SOP Execution Run
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Track step completion, execution notes, and sign-off for &ldquo;
+                {sop.title}&rdquo;.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="sop-run-label-input"
+                className="text-xs font-medium text-foreground"
+              >
+                Run Label (client, shift, or task)
+              </label>
+              <Input
+                id="sop-run-label-input"
+                required
+                minLength={2}
+                maxLength={140}
+                value={runLabel}
+                onChange={(e) => setRunLabel(e.target.value)}
+                placeholder="e.g. Client Onboarding — Acme Co."
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isStartingRun}
+                onClick={() => setStartRunOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="default"
+                size="sm"
+                disabled={isStartingRun || runLabel.trim().length < 2}
+              >
+                {isStartingRun ? (
+                  <>
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Starting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Begin Run</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

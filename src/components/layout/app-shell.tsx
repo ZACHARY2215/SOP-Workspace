@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ClipboardList,
   FolderKanban,
+  GraduationCap,
   Keyboard,
   LayoutDashboard,
   Menu,
   MessageSquare,
   Plus,
   Search,
+  ShieldCheck,
   User,
   Users,
   X,
@@ -129,6 +132,9 @@ export function AppShell({ profile, children }: AppShellProps) {
   }, [mobileMenuOpen]);
 
   const isDashboardActive = pathname === "/" || pathname.startsWith("/sops");
+  const isTracksActive = pathname.startsWith("/tracks");
+  const isRunsActive = pathname.startsWith("/runs");
+  const isOpsActive = pathname.startsWith("/ops");
   const isChatActive = pathname.startsWith("/chat");
   const isCategoriesActive = pathname.startsWith("/categories");
   const isTeamActive = pathname.startsWith("/team");
@@ -236,6 +242,78 @@ export function AppShell({ profile, children }: AppShellProps) {
               <span>Dashboard</span>
             </span>
           </NavLink>
+
+          <NavLink
+            href="/tracks"
+            aria-current={isTracksActive ? "page" : undefined}
+            className={cn(
+              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isTracksActive
+                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              <GraduationCap
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  isTracksActive
+                    ? "text-accent-indigo"
+                    : "text-muted-foreground"
+                )}
+                aria-hidden="true"
+              />
+              <span>Training Tracks</span>
+            </span>
+          </NavLink>
+
+          <NavLink
+            href="/runs"
+            aria-current={isRunsActive ? "page" : undefined}
+            className={cn(
+              "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isRunsActive
+                ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              <ClipboardList
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  isRunsActive ? "text-accent-indigo" : "text-muted-foreground"
+                )}
+                aria-hidden="true"
+              />
+              <span>SOP Runs</span>
+            </span>
+          </NavLink>
+
+          {canPublish && (
+            <NavLink
+              href="/ops"
+              aria-current={isOpsActive ? "page" : undefined}
+              className={cn(
+                "relative flex items-center justify-between whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isOpsActive
+                  ? "bg-surface-hover text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-indigo"
+                  : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <ShieldCheck
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isOpsActive
+                      ? "text-accent-indigo"
+                      : "text-muted-foreground"
+                  )}
+                  aria-hidden="true"
+                />
+                <span>Ops Hub</span>
+              </span>
+            </NavLink>
+          )}
 
           <NavLink
             href="/chat"
@@ -520,6 +598,7 @@ export function AppShell({ profile, children }: AppShellProps) {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         canCreate={canCreate}
         canManageTeam={showTeamLink}
+        canAccessOps={canPublish}
       />
 
       <KeyboardShortcutsDialog

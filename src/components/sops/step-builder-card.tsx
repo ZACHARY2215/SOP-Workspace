@@ -10,6 +10,7 @@ import {
   Loader2,
   Mic,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -46,6 +47,8 @@ interface StepBuilderCardProps {
   total: number;
   titleError?: string;
   disabled?: boolean;
+  geminiConfigured?: boolean;
+  isAutoSpotlighting?: boolean;
   showImageCoachmark?: boolean;
   onCoachmarkNext?: () => void;
   onCoachmarkSkip?: () => void;
@@ -54,6 +57,7 @@ interface StepBuilderCardProps {
   onChangeDescription: (value: string) => void;
   onChangeNarration: (value: string) => void;
   onChangeCalloutBox: (box: StepCalloutBox | null) => void;
+  onAutoSpotlight?: () => void;
   onSelectImage: (file: File) => Promise<void> | void;
   onRemoveImage: () => void;
   onMoveUp: () => void;
@@ -67,6 +71,8 @@ export function StepBuilderCard({
   total,
   titleError,
   disabled = false,
+  geminiConfigured = false,
+  isAutoSpotlighting = false,
   showImageCoachmark = false,
   onCoachmarkNext,
   onCoachmarkSkip,
@@ -75,6 +81,7 @@ export function StepBuilderCard({
   onChangeDescription,
   onChangeNarration,
   onChangeCalloutBox,
+  onAutoSpotlight,
   onSelectImage,
   onRemoveImage,
   onMoveUp,
@@ -404,6 +411,31 @@ export function StepBuilderCard({
                         : "Highlight area"}
                   </span>
                 </button>
+
+                {geminiConfigured &&
+                  onAutoSpotlight &&
+                  step.pendingFile?.type !== "image/gif" && (
+                    <button
+                      type="button"
+                      disabled={disabled || isAutoSpotlighting}
+                      onClick={onAutoSpotlight}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--indigo-badge-bg)] px-2.5 py-1 text-xs font-medium text-[var(--indigo-badge-text)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+                    >
+                      {isAutoSpotlighting ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {isAutoSpotlighting
+                          ? "Detecting target..."
+                          : "Auto-Spotlight"}
+                      </span>
+                    </button>
+                  )}
 
                 {step.calloutBox && (
                   <>

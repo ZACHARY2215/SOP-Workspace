@@ -10,12 +10,16 @@ import {
 } from "@/lib/auth/permissions";
 import {
   CACHE_TAGS,
+  getCachedPublishedSopCorpus,
   invalidateWorkspaceTags,
 } from "@/lib/cache/workspace-cache";
 import { createWorkspaceNotifications } from "@/lib/notifications/emit";
 import {
+  askWorkspaceAiWithGemini,
+  detectStepSpotlightWithGemini,
   generateQuizFromSopWithGemini,
   generateSopProposalWithGemini,
+  type AskWorkspaceAiResult,
   type GeneratedQuizItem,
   type GeneratedSopProposal,
 } from "@/lib/sops/ai-generator";
@@ -28,6 +32,7 @@ import { createClient } from "@/lib/supabase/server";
 import type {
   SopStatus,
   SopVersionStepSnapshot,
+  StepCalloutBox,
   UserRole,
 } from "@/lib/types/database";
 import {
@@ -47,6 +52,10 @@ import {
   type FlagSopStepPayload,
   type SaveSopPayload,
 } from "@/lib/validations/sop";
+import {
+  askWorkspaceAiSchema,
+  autoSpotlightStepSchema,
+} from "@/lib/validations/workspace-features";
 
 async function getAuthorizedSession() {
   const supabase = await createClient();
@@ -1041,6 +1050,76 @@ export async function generateAiQuizAction(rawPayload: {
         err instanceof Error
           ? err.message
           : "Unable to generate quiz questions right now.",
+    };
+  }
+}
+
+export async function askWorkspaceAiAction(rawPayload: {
+  question: string;
+}): Promise<{ result?: AskWorkspaceAiResult; error?: string }> {
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const parsed = askWorkspaceAiSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Ask a question about a procedure or SOP.",
+    };
+  }
+
+  try {
+    const sopCorpus = await getCachedPublishedSopCorpus();
+    const result = await askWorkspaceAiWithGemini({
+      question: parsed.data.question,
+      sopCorpus,
+    });
+    return { result };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Unable to query Workspace AI right now.",
+    };
+  }
+}
+
+export async function autoSpotlightStepAction(rawPayload: {
+  stepTitle: string;
+  stepDescription?: string;
+  calloutHint?: string | null;
+  imageBase64: string;
+  mimeType: "image/webp" | "image/png" | "image/jpeg";
+}): Promise<{ calloutBox?: StepCalloutBox | null; error?: string }> {
+  const auth = await getAuthorizedSession();
+  if ("error" in auth) return { error: auth.error };
+
+  const parsed = autoSpotlightStepSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Screenshot could not be analyzed for spotlight detection.",
+    };
+  }
+
+  try {
+    const calloutBox = await detectStepSpotlightWithGemini({
+      stepTitle: parsed.data.stepTitle,
+      stepDescription: parsed.data.stepDescription,
+      calloutHint: parsed.data.calloutHint,
+      imageBase64: parsed.data.imageBase64,
+      mimeType: parsed.data.mimeType,
+    });
+    return { calloutBox };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Unable to detect spotlight region on this screenshot.",
     };
   }
 }

@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { stripHtmlToPlainText } from "@/lib/sops/rich-text";
+import type { StepCalloutBox } from "@/lib/types/database";
 
 if (typeof window !== "undefined") {
   throw new Error("ai-generator must only be imported on the server.");
 }
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_FALLBACK_MODEL = "gemini-3-flash-preview";
+
+type GeminiPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
 
 const generatedStepSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -34,37 +40,87 @@ const aiQuizListSchema = z.object({
   quiz: z.array(generatedQuizItemSchema).min(1).max(8),
 });
 
+const askAiCitationSchema = z.object({
+  sopId: z.string().trim().min(1).max(80),
+  sopTitle: z.string().trim().min(1).max(200),
+  stepNumber: z.number().int().min(1).max(100).nullable().optional().default(null),
+  stepTitle: z.string().trim().max(200).nullable().optional().default(null),
+  excerpt: z.string().trim().max(320).optional().default(""),
+});
+
+const askAiResponseSchema = z.object({
+  answer: z.string().trim().min(1).max(2500),
+  notCovered: z.boolean().optional().default(false),
+  citations: z.array(askAiCitationSchema).max(6).optional().default([]),
+});
+
+const visionSpotlightSchema = z.object({
+  found: z.boolean().default(false),
+  x: z.number().min(0).max(1).optional().default(0.2),
+  y: z.number().min(0).max(1).optional().default(0.2),
+  w: z.number().min(0.04).max(1).optional().default(0.3),
+  h: z.number().min(0.04).max(1).optional().default(0.18),
+  label: z.string().trim().max(60).optional().default(""),
+});
+
 export type GeneratedSopProposal = z.infer<typeof aiProposalSchema>;
 export type GeneratedQuizItem = z.infer<typeof generatedQuizItemSchema>;
+export type AskWorkspaceAiResult = z.infer<typeof askAiResponseSchema>;
+
+export interface AskAiCorpusItem {
+  id: string;
+  title: string;
+  categoryName: string;
+  steps: {
+    stepOrder: number;
+    title: string;
+    descriptionPlain: string;
+  }[];
+}
 
 export function isGeminiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-async function callGeminiJson(prompt: string): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error(
-      "GEMINI_API_KEY is not configured. Add a free Gemini API key to .env.local and Vercel environment variables."
-    );
-  }
+async function callGeminiWithModel(
+  model: string,
+  parts: GeminiPart[],
+  apiKey: string
+): Promise<Response> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
-
-  const res = await fetch(endpoint, {
+  return fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      contents: [{ role: "user", parts }],
       generationConfig: {
-        temperature: 0.35,
+        temperature: 0.3,
         responseMimeType: "application/json",
       },
     }),
     cache: "no-store",
   });
+}
+
+async function callGeminiJson(input: string | GeminiPart[]): Promise<unknown> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(
+      "GEMINI_API_KEY is not configured. Add a Gemini API key to .env.local and Vercel environment variables."
+    );
+  }
+
+  const parts: GeminiPart[] =
+    typeof input === "string" ? [{ text: input }] : input;
+
+  let res = await callGeminiWithModel(GEMINI_PRIMARY_MODEL, parts, apiKey);
+  if (res.status === 404 || res.status === 429) {
+    res = await callGeminiWithModel(GEMINI_FALLBACK_MODEL, parts, apiKey);
+  }
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
@@ -214,4 +270,152 @@ ${stepText}`;
     ...q,
     correctIndex: Math.min(q.correctIndex, Math.max(0, q.options.length - 1)),
   }));
+}
+
+export async function askWorkspaceAiWithGemini(params: {
+  question: string;
+  sopCorpus: AskAiCorpusItem[];
+}): Promise<AskWorkspaceAiResult> {
+  if (params.sopCorpus.length === 0) {
+    return {
+      answer:
+        "Not covered in our SOPs yet. There are no published SOPs matching this workspace library yet.",
+      notCovered: true,
+      citations: [],
+    };
+  }
+
+  const validSopIds = new Set(params.sopCorpus.map((s) => s.id));
+  const sopLookup = new Map(params.sopCorpus.map((s) => [s.id, s]));
+
+  const formattedLibrary = params.sopCorpus
+    .slice(0, 45)
+    .map((sop) => {
+      const stepsBlock = sop.steps
+        .slice(0, 20)
+        .map(
+          (st) =>
+            `  - Step ${st.stepOrder} (${st.title}): ${st.descriptionPlain.slice(0, 450)}`
+        )
+        .join("\n");
+      return `[SOP id="${sop.id}" category="${sop.categoryName}"] ${sop.title}\n${stepsBlock}`;
+    })
+    .join("\n\n");
+
+  const prompt = `You are the Workspace SOP Assistant for a team.
+Answer the teammate's question STRICTLY and ONLY using the published SOPs provided below. Do NOT invent steps or rely on outside knowledge.
+If the SOP library does not cover the question, set "notCovered": true and answer starting with "Not covered in our SOPs yet." explaining briefly what seems missing so a Manager can create an SOP for it.
+
+Return valid JSON ONLY matching:
+{
+  "answer": "Clear, concise, practical answer quoting the exact SOP steps (max 2-3 short paragraphs or bullet points).",
+  "notCovered": false,
+  "citations": [
+    {
+      "sopId": "exact sop id from library above",
+      "sopTitle": "exact SOP title",
+      "stepNumber": 2,
+      "stepTitle": "exact step title",
+      "excerpt": "short relevant phrase from that step (max 140 chars)"
+    }
+  ]
+}
+
+Published SOP Library:
+${formattedLibrary}
+
+Question:
+"""
+${params.question.trim()}
+"""`;
+
+  const rawJson = await callGeminiJson(prompt);
+  const parsed = askAiResponseSchema.safeParse(rawJson);
+
+  if (!parsed.success) {
+    throw new Error("AI assistant returned an unexpected format. Try rephrasing.");
+  }
+
+  const cleanCitations = parsed.data.citations
+    .filter((c) => validSopIds.has(c.sopId))
+    .map((c) => {
+      const matchedSop = sopLookup.get(c.sopId)!;
+      const matchedStep =
+        c.stepNumber !== null
+          ? matchedSop.steps.find((s) => s.stepOrder === c.stepNumber)
+          : undefined;
+      return {
+        sopId: matchedSop.id,
+        sopTitle: matchedSop.title,
+        stepNumber: matchedStep ? matchedStep.stepOrder : null,
+        stepTitle: matchedStep ? matchedStep.title : c.stepTitle,
+        excerpt: c.excerpt,
+      };
+    });
+
+  return {
+    answer: parsed.data.answer,
+    notCovered: parsed.data.notCovered || cleanCitations.length === 0,
+    citations: cleanCitations,
+  };
+}
+
+export async function detectStepSpotlightWithGemini(params: {
+  stepTitle: string;
+  stepDescription: string;
+  calloutHint?: string | null;
+  imageBase64: string;
+  mimeType: string;
+}): Promise<StepCalloutBox | null> {
+  const plainDesc = stripHtmlToPlainText(params.stepDescription).slice(0, 800);
+  const hint = params.calloutHint?.trim() || "";
+
+  const instruction = `You are a visual SOP training assistant inspecting a 16:9 screenshot for an SOP step.
+Identify the single clearest UI element, button, form field, menu, or target region in the screenshot that corresponds to this step, so we can highlight it with a spotlight callout rectangle.
+
+Step Title: "${params.stepTitle.trim()}"
+Step Instructions: "${plainDesc || "None provided"}"
+Target Hint: "${hint || "Highlight the key button or focal UI element"}"
+
+Return valid JSON ONLY matching:
+{
+  "found": true,
+  "x": 0.42,
+  "y": 0.18,
+  "w": 0.24,
+  "h": 0.12,
+  "label": "Short 2-4 word label"
+}
+
+Coordinates MUST be normalized between 0.0 and 1.0 relative to the full image (x = left edge, y = top edge, w = width, h = height, with x+w <= 1.0 and y+h <= 1.0).
+If the image is completely unrelated or has no clear focal UI region to highlight, return {"found": false}.`;
+
+  const rawJson = await callGeminiJson([
+    { text: instruction },
+    {
+      inlineData: {
+        mimeType: params.mimeType,
+        data: params.imageBase64,
+      },
+    },
+  ]);
+
+  const parsed = visionSpotlightSchema.safeParse(rawJson);
+  if (!parsed.success || !parsed.data.found) {
+    return null;
+  }
+
+  const x = Math.max(0.02, Math.min(0.88, parsed.data.x));
+  const y = Math.max(0.02, Math.min(0.88, parsed.data.y));
+  const w = Math.max(0.06, Math.min(1 - x - 0.01, parsed.data.w));
+  const h = Math.max(0.06, Math.min(1 - y - 0.01, parsed.data.h));
+  const label = (parsed.data.label || hint || params.stepTitle).slice(0, 60).trim();
+
+  return {
+    x: Number(x.toFixed(4)),
+    y: Number(y.toFixed(4)),
+    w: Number(w.toFixed(4)),
+    h: Number(h.toFixed(4)),
+    ...(label ? { label } : {}),
+  };
 }
