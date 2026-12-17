@@ -76,7 +76,7 @@ export function GuidedWorkflowView({
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-5 py-8 pb-24 sm:px-8 space-y-6">
+    <div className="w-full max-w-3xl space-y-6">
       {/* Guided Stage Stepper Pill Bar */}
       <nav
         aria-label="Guided workflow steps"
@@ -258,7 +258,7 @@ export function GuidedWorkflowView({
                   }}
                 >
                   {activeStep.callout_box.label && (
-                    <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-accent-indigo px-2 py-0.5 text-[11px] font-semibold text-white">
+                    <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-accent-indigo px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow">
                       {activeStep.callout_box.label}
                     </span>
                   )}
@@ -290,17 +290,18 @@ export function GuidedWorkflowView({
           )}
 
           {/* Bottom Guided Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-5">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-col-reverse gap-3 border-t border-border/70 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
               <Tooltip
                 content={stageIndex === 0 ? "Already on the first step" : "Go back one step"}
               >
-                <span className="inline-flex">
+                <span className="inline-flex w-full sm:w-auto">
                   <Button
                     type="button"
                     variant="secondary"
                     disabled={stageIndex === 0}
                     onClick={() => setStageIndex((prev) => Math.max(0, prev - 1))}
+                    className="w-full sm:w-auto"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     <span>Previous</span>
@@ -311,7 +312,7 @@ export function GuidedWorkflowView({
               <Button
                 type="button"
                 variant="ghost"
-                className={cn(pulseComplete && "animate-success-pulse")}
+                className={cn("w-full sm:w-auto", pulseComplete && "animate-success-pulse")}
                 onClick={() => {
                   onToggleStepComplete(activeStep.id);
                   if (!isCompleted) {
@@ -326,12 +327,22 @@ export function GuidedWorkflowView({
             </div>
 
             {stageIndex < sop.steps.length - 1 ? (
-              <Button type="button" variant="default" onClick={handleCompleteAndNext}>
+              <Button
+                type="button"
+                variant="default"
+                onClick={handleCompleteAndNext}
+                className="w-full sm:w-auto"
+              >
                 <span>Next: Step {stepNum + 1}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             ) : hasQuiz ? (
-              <Button type="button" variant="default" onClick={handleCompleteAndNext}>
+              <Button
+                type="button"
+                variant="default"
+                onClick={handleCompleteAndNext}
+                className="w-full sm:w-auto"
+              >
                 <span>Continue to Knowledge Check</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
@@ -340,6 +351,7 @@ export function GuidedWorkflowView({
                 type="button"
                 variant="default"
                 onClick={() => onMarkStepComplete(activeStep.id)}
+                className="w-full sm:w-auto"
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 <span>

@@ -181,7 +181,7 @@ export function SopWalkthroughPlayer({ sop }: SopWalkthroughPlayerProps) {
   if (!currentStep) return null;
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-5 py-8 pb-24 sm:px-8 space-y-5">
+    <div className="w-full max-w-3xl space-y-5">
       <div className="overflow-hidden rounded-[12px] bg-[#0D0E12] text-[#F4F5F8] shadow-[0_12px_36px_var(--shadow-color-strong)] ring-1 ring-border">
         {/* Top Bar inside Player */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#14161E] px-4 py-3">

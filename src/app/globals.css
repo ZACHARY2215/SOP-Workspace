@@ -305,6 +305,8 @@ select:autofill:focus-visible {
   .animate-success-pulse,
   .animate-icon-blur-in,
   .animate-mask-reveal,
+  .animate-sheet-up,
+  .animate-fade-in-scrim,
   .origin-menu-tr,
   .origin-menu-tl,
   .origin-menu-br,
@@ -446,6 +448,32 @@ select:autofill:focus-visible {
 .origin-menu-bl {
   transform-origin: bottom left;
   animation: popover-in var(--motion-frequent) var(--ease-out) both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 240ms var(--ease-drawer) both;
+}
+
+@keyframes fade-in-scrim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in-scrim {
+  animation: fade-in-scrim 180ms var(--ease-out) both;
 }
 
 /* Horizontal scrollable rails with touch rubberband (no edge gradient fade) */

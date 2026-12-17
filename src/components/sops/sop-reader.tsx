@@ -5,17 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Bookmark,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
-  Copy,
-  Download,
-  FileDown,
   Flag,
-  History,
   LayoutList,
   Link2,
   Loader2,
@@ -24,12 +19,10 @@ import {
   Pin,
   Play,
   PlayCircle,
-  Printer,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Trash2,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -48,6 +41,7 @@ import { FlagStepDialog } from "@/components/sops/flag-step-dialog";
 import { GuidedWorkflowView } from "@/components/sops/guided-workflow-view";
 import { ImageLightbox } from "@/components/sops/image-lightbox";
 import { RichTextContent } from "@/components/sops/rich-text-content";
+import { SopActionsMenu } from "@/components/sops/sop-actions-menu";
 import { SopQuizSection } from "@/components/sops/sop-quiz-section";
 import { SopWalkthroughPlayer } from "@/components/sops/sop-walkthrough-player";
 import { VersionHistoryDialog } from "@/components/sops/version-history-dialog";
@@ -111,7 +105,6 @@ export function SopReader({
   const [myAck, setMyAck] = useState(extras.myAcknowledgment);
   const [openFlags, setOpenFlags] = useState(extras.openFlags);
   const [complianceExpanded, setComplianceExpanded] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [copiedStepNum, setCopiedStepNum] = useState<number | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -175,27 +168,6 @@ export function SopReader({
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
-
-  useEffect(() => {
-    if (!exportMenuOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target?.closest("[data-reader-export-menu]")) {
-        setExportMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setExportMenuOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [exportMenuOpen]);
 
   // Track recently viewed SOPs locally for instant Dashboard strip
   useEffect(() => {
@@ -497,9 +469,9 @@ export function SopReader({
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* Sticky Top Action Bar */}
+      {/* Slim Single-Row Sticky Breadcrumb Bar */}
       <div className="no-print sticky top-14 z-20 border-b border-border bg-background md:top-0">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
+        <div className="mx-auto flex h-12 max-w-5xl items-center justify-between gap-3 px-4 sm:px-8">
           <nav
             aria-label="Breadcrumb"
             className="flex min-w-0 items-center gap-1.5 text-sm"
@@ -521,243 +493,9 @@ export function SopReader({
             </span>
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {sop.status === "published" && (
-              <Tooltip content="Start a tracked checklist run" side="bottom">
-                <MagneticButton>
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={() => setStartRunOpen(true)}
-                    className="h-9 px-3 text-sm"
-                  >
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Start Run</span>
-                  </Button>
-                </MagneticButton>
-              </Tooltip>
-            )}
-
-            <Tooltip
-              content={isBookmarked ? "Remove bookmark" : "Bookmark SOP"}
-              side="bottom"
-            >
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                aria-pressed={isBookmarked}
-                onClick={() => void handleToggleBookmark()}
-                className={cn(
-                  "h-9 px-3 text-sm",
-                  isBookmarked && "text-accent-indigo"
-                )}
-              >
-                <Bookmark
-                  className={cn(
-                    "h-3.5 w-3.5",
-                    isBookmarked && "fill-current"
-                  )}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">
-                  {isBookmarked ? "Saved" : "Save"}
-                </span>
-              </Button>
-            </Tooltip>
-
-            <div className="relative" data-reader-export-menu>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                aria-haspopup="menu"
-                aria-expanded={exportMenuOpen}
-                onClick={() => setExportMenuOpen((prev) => !prev)}
-                className="h-9 px-3 text-sm"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Export</span>
-                <ChevronDown
-                  className={cn(
-                    "h-3.5 w-3.5 text-muted-foreground transition-transform duration-150",
-                    exportMenuOpen && "rotate-180"
-                  )}
-                  aria-hidden="true"
-                />
-              </Button>
-
-              {exportMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Export options"
-                  className="origin-menu-tr absolute right-0 top-full z-30 mt-1.5 min-w-[190px] rounded-lg bg-surface-elevated py-1 shadow-[0_12px_32px_var(--shadow-color-strong)] ring-1 ring-border"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setExportMenuOpen(false);
-                      void handleCopyMarkdown();
-                    }}
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
-                  >
-                    <FileDown
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span>Copy as Markdown</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setExportMenuOpen(false);
-                      handleDownloadMarkdown();
-                    }}
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
-                  >
-                    <Download
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span>Download .md file</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setExportMenuOpen(false);
-                      window.print();
-                    }}
-                    className="flex w-full items-center gap-2.5 border-t border-border/70 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
-                  >
-                    <Printer
-                      className="h-3.5 w-3.5 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span>Print / Save as PDF</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {canEdit && isManagerOrCeo && (
-              <>
-                <Tooltip
-                  content={isPinned ? "Unpin from Dashboard" : "Pin to Dashboard"}
-                  side="bottom"
-                >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isPinning}
-                    onClick={handleTogglePin}
-                    className={cn(
-                      "h-9 px-3 text-sm",
-                      isPinned && "text-accent-indigo"
-                    )}
-                  >
-                    <Pin className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden md:inline">
-                      {isPinned ? "Pinned" : "Pin"}
-                    </span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content="Confirm accuracy today" side="bottom">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isVerifying}
-                    onClick={handleVerify}
-                    className="h-9 px-3 text-sm"
-                  >
-                    {isVerifying ? (
-                      <Loader2
-                        className="h-3.5 w-3.5 animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span className="hidden md:inline">Verify</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content="View and restore past versions" side="bottom">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setHistoryOpen(true)}
-                    className="h-9 px-3 text-sm"
-                  >
-                    <History className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline font-mono">
-                      v{sop.current_version}
-                    </span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content="Clone as a new draft" side="bottom">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isDuplicating}
-                    onClick={handleDuplicate}
-                    className="h-9 px-3 text-sm"
-                  >
-                    {isDuplicating ? (
-                      <>
-                        <Loader2
-                          className="h-3.5 w-3.5 animate-spin"
-                          aria-hidden="true"
-                        />
-                        <span>Duplicating...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="hidden lg:inline">Duplicate</span>
-                      </>
-                    )}
-                  </Button>
-                </Tooltip>
-              </>
-            )}
-
-            {canEdit && (
-              <Link
-                href={`/sops/${sop.id}/edit`}
-                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Edit</span>
-              </Link>
-            )}
-
-            {canDelete && (
-              <div className="ml-1 border-l border-border pl-2">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="h-9 px-3.5 text-sm"
-                  onClick={() => setDeleteDialogOpen(true)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Delete</span>
-                </Button>
-              </div>
-            )}
-          </div>
+          <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+            v{sop.current_version}
+          </span>
         </div>
 
         {/* GPU-composited progress indicator (checklist completion or scroll progress) */}
@@ -775,7 +513,7 @@ export function SopReader({
       </div>
 
       {/* Main Walkthrough Container */}
-      <div className="mx-auto w-full max-w-5xl space-y-8 px-5 py-9 pb-24 sm:px-8">
+      <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 pb-24 sm:space-y-8 sm:px-8 sm:py-9">
         <header className="max-w-3xl space-y-4 pb-2">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="indigo">{sop.category_name}</Badge>
@@ -803,9 +541,61 @@ export function SopReader({
             )}
           </div>
 
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            {sop.title}
-          </h1>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              {sop.title}
+            </h1>
+
+            <div className="no-print flex shrink-0 items-center gap-2">
+              {sop.status === "published" && (
+                <Tooltip content="Start a tracked checklist run" side="bottom">
+                  <MagneticButton>
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => setStartRunOpen(true)}
+                      className="h-11 px-4 text-sm sm:h-9 sm:px-3.5"
+                    >
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Start Run</span>
+                    </Button>
+                  </MagneticButton>
+                </Tooltip>
+              )}
+
+              {canEdit && (
+                <Link
+                  href={`/sops/${sop.id}/edit`}
+                  className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-md bg-surface-elevated px-3.5 text-sm font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Edit</span>
+                </Link>
+              )}
+
+              <SopActionsMenu
+                isBookmarked={isBookmarked}
+                onToggleBookmark={() => void handleToggleBookmark()}
+                onCopyMarkdown={() => void handleCopyMarkdown()}
+                onDownloadMarkdown={handleDownloadMarkdown}
+                onPrint={() => window.print()}
+                canEdit={canEdit}
+                isManagerOrCeo={isManagerOrCeo}
+                isPinned={isPinned}
+                isPinning={isPinning}
+                onTogglePin={handleTogglePin}
+                isVerifying={isVerifying}
+                onVerify={handleVerify}
+                currentVersion={sop.current_version}
+                onOpenHistory={() => setHistoryOpen(true)}
+                isDuplicating={isDuplicating}
+                onDuplicate={handleDuplicate}
+                canDelete={canDelete}
+                onOpenDelete={() => setDeleteDialogOpen(true)}
+              />
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span className="font-mono font-medium text-foreground">
@@ -950,7 +740,7 @@ export function SopReader({
                   key={step.id}
                   id={`step-${stepNum}`}
                   className={cn(
-                    "fade-group print-step-card scroll-mt-24 rounded-[10px] bg-surface p-5 sm:p-6 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] space-y-4 transition-opacity duration-150",
+                    "fade-group print-step-card scroll-mt-28 md:scroll-mt-20 rounded-[10px] bg-surface p-5 sm:p-6 shadow-[0_1px_2px_var(--shadow-color-soft),0_4px_14px_var(--shadow-color-soft)] space-y-4 transition-opacity duration-150",
                     isChecked && "opacity-60"
                   )}
                 >
@@ -1309,7 +1099,7 @@ export function SopReader({
         {sop.steps.length > 1 && (
           <aside
             aria-label="Step navigation"
-            className="no-print sticky top-24 hidden w-56 shrink-0 xl:block"
+            className="no-print sticky top-16 hidden w-56 shrink-0 xl:block"
           >
             <div className="space-y-3">
               <p className="px-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
