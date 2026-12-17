@@ -677,7 +677,7 @@ dialog::backdrop {
 }
 
 .team-table-wrapper {
-  overflow-x: auto;
+  overflow-x: clip;
   max-inline-size: 100%;
   container-type: inline-size;
 }

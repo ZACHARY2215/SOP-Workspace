@@ -79,4 +79,60 @@ export const SOP_STARTER_TEMPLATES: SopStarterTemplate[] = [
       },
     ],
   },
+  {
+    id: "reddit-account-warmup",
+    name: "Reddit Warm-Up & Karma",
+    summary: "Daily profile aging, organic feeds, and comment pacing.",
+    defaultTitle: "Reddit Account Warm-Up & Karma SOP",
+    steps: [
+      {
+        title: "Verify avatar, bio, and email status",
+        description:
+          "<p>Open User Settings and confirm a natural display name, short human bio, and verified email before any posting activity.</p>",
+      },
+      {
+        title: "Browse niche feeds and upvote naturally (5–10 mins)",
+        description:
+          "<p>Scroll 2–3 hobby subreddits aligned with your niche, open posts genuinely, and leave selective upvotes without rushing.</p>",
+      },
+      {
+        title: "Post helpful, non-promotional comments",
+        description:
+          "<p>Leave 1–2 specific answers or thoughtful remarks in active threads. <strong>Never drop links</strong> during warm-up days 1–5.</p>",
+      },
+      {
+        title: "Log daily karma & attach account proof link",
+        description:
+          "<p>Record current comment karma and attach the profile URL in your SOP Run notes before finishing.</p>",
+      },
+    ],
+  },
+  {
+    id: "youtube-channel-setup",
+    name: "YouTube Warm-Up & Upload QA",
+    summary: "Branding, natural watch history, metadata, and publish QA.",
+    defaultTitle: "YouTube Channel Warm-Up & Upload Checklist",
+    steps: [
+      {
+        title: "Confirm channel branding, handle, and phone verification",
+        description:
+          "<p>Inside <strong>YouTube Studio → Customization</strong>, verify custom handle, banner art, and Intermediate/Advanced feature eligibility.</p>",
+      },
+      {
+        title: "Build organic watch history in your niche",
+        description:
+          "<p>Watch 3–4 full videos in your topic niche across separate sessions and subscribe naturally before uploading.</p>",
+      },
+      {
+        title: "Inspect title, thumbnail contrast, and end-screen cards",
+        description:
+          "<p>Check title length (&lt;60 chars visible on mobile), verify high-contrast thumbnail legibility, and confirm end-screen links resolve correctly.</p>",
+      },
+      {
+        title: "Run final visibility & schedule check",
+        description:
+          "<p>Confirm <strong>Unlisted</strong> preview playback on mobile, verify subtitles, then switch visibility to <strong>Scheduled</strong> or <strong>Public</strong>.</p>",
+      },
+    ],
+  },
 ];

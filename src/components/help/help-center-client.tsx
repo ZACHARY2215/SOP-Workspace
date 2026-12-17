@@ -75,6 +75,9 @@ export function HelpCenterClient({ userRole }: HelpCenterClientProps) {
   const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({
     "faq-modes": true,
   });
+  const [highlightedGuideId, setHighlightedGuideId] = useState<string | null>(
+    null
+  );
   const [tourOpen, setTourOpen] = useState(false);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -312,7 +315,7 @@ export function HelpCenterClient({ userRole }: HelpCenterClientProps) {
               }
             />
           ) : (
-            <div className="space-y-3">
+            <div className="stage-focus-stack space-y-3">
               {filteredGuides.map((item) => {
                 const isOpen = Boolean(normalizedQuery || openGuideIds[item.id]);
                 const contentId = `guide-panel-${item.id}`;
@@ -325,6 +328,10 @@ export function HelpCenterClient({ userRole }: HelpCenterClientProps) {
                 return (
                   <article
                     key={item.id}
+                    data-stage-item="true"
+                    data-stage-focused={
+                      highlightedGuideId === item.id ? "true" : "false"
+                    }
                     className="rounded-lg bg-surface ring-1 ring-inset ring-border/80 shadow-[0_1px_2px_var(--shadow-color-soft)]"
                   >
                     <button
@@ -379,6 +386,12 @@ export function HelpCenterClient({ userRole }: HelpCenterClientProps) {
                               featureId={item.id}
                               title={item.title}
                               caption={item.visualCaption}
+                              badge={item.badge}
+                              steps={item.steps}
+                              tips={item.tips}
+                              onHighlightChange={(active) =>
+                                setHighlightedGuideId(active ? item.id : null)
+                              }
                             />
                           </div>
 
@@ -589,8 +602,59 @@ export function HelpCenterClient({ userRole }: HelpCenterClientProps) {
               </p>
             </div>
 
-            <div className="overflow-x-auto rounded-lg bg-surface ring-1 ring-inset ring-border/80 shadow-[0_1px_2px_var(--shadow-color-soft)]">
-              <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+            {/* Mobile stacked capability cards (zero horizontal scroll) */}
+            <div className="space-y-2.5 sm:hidden">
+              {RBAC_MATRIX.map((row) => (
+                <div
+                  key={row.action}
+                  className="rounded-lg bg-surface p-3.5 ring-1 ring-inset ring-border/80 space-y-2.5"
+                >
+                  <p className="text-xs font-semibold text-foreground">
+                    {row.action}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                    {(
+                      [
+                        { key: "worker", val: row.worker },
+                        { key: "manager", val: row.manager },
+                        { key: "ceo", val: row.ceo },
+                      ] as const
+                    ).map(({ key, val }) => {
+                      const isMe = userRole === key;
+                      return (
+                        <div
+                          key={key}
+                          className={cn(
+                            "rounded-md px-2 py-1.5 ring-1 ring-inset",
+                            isMe
+                              ? "bg-[var(--indigo-badge-bg)] ring-[var(--accent-indigo)]"
+                              : "bg-surface-elevated/70 ring-border/60"
+                          )}
+                        >
+                          <p className="font-semibold text-muted-foreground">
+                            {ROLE_META[key].label}
+                          </p>
+                          <p
+                            className={cn(
+                              "mt-0.5 font-medium break-words",
+                              val === "No"
+                                ? "text-muted-foreground/70"
+                                : "text-foreground"
+                            )}
+                          >
+                            {val}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop full RBAC table */}
+            <div className="hidden sm:block rounded-lg bg-surface ring-1 ring-inset ring-border/80 shadow-[0_1px_2px_var(--shadow-color-soft)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-border/80 bg-surface-elevated/60 text-muted-foreground">
                     <th className="px-4 py-3 font-semibold">Capability</th>

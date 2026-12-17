@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquare,
-  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   PlayCircle,
@@ -677,7 +676,7 @@ export function AppShell({ profile, children }: AppShellProps) {
         </main>
       </div>
 
-      {/* Mobile Thumb-Zone Bottom Navigation (Home, Runs, + New / Tracks, Chat, More) */}
+      {/* Mobile Thumb-Zone Bottom Navigation (Home, Runs, + New / Tracks, Chat, Profile) */}
       <nav
         aria-label="Mobile navigation"
         className="no-print fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-border bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
@@ -685,11 +684,11 @@ export function AppShell({ profile, children }: AppShellProps) {
         <NavLink
           href="/"
           aria-current={isDashboardActive ? "page" : undefined}
-          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             className={cn(
-              "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
               isDashboardActive
                 ? "bg-surface-hover text-foreground"
                 : "text-muted-foreground"
@@ -711,11 +710,11 @@ export function AppShell({ profile, children }: AppShellProps) {
         <NavLink
           href="/runs"
           aria-current={isRunsActive ? "page" : undefined}
-          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             className={cn(
-              "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
               isRunsActive
                 ? "bg-surface-hover text-foreground"
                 : "text-muted-foreground"
@@ -738,9 +737,9 @@ export function AppShell({ profile, children }: AppShellProps) {
           <NavLink
             href="/sops/new"
             aria-label={canPublish ? "Create new SOP" : "Propose SOP"}
-            className="flex min-h-[60px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex h-8 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <span className="flex h-8 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
               <Plus className="h-4 w-4 stroke-[2]" aria-hidden="true" />
             </span>
             <span>New</span>
@@ -749,11 +748,11 @@ export function AppShell({ profile, children }: AppShellProps) {
           <NavLink
             href="/tracks"
             aria-current={isTracksActive ? "page" : undefined}
-            className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span
               className={cn(
-                "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
                 isTracksActive
                   ? "bg-surface-hover text-foreground"
                   : "text-muted-foreground"
@@ -776,11 +775,11 @@ export function AppShell({ profile, children }: AppShellProps) {
         <NavLink
           href="/chat"
           aria-current={isChatActive ? "page" : undefined}
-          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             className={cn(
-              "relative flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              "relative flex h-7 w-11 items-center justify-center rounded-full transition-colors",
               isChatActive
                 ? "bg-surface-hover text-foreground"
                 : "text-muted-foreground"
@@ -790,7 +789,7 @@ export function AppShell({ profile, children }: AppShellProps) {
             {hasUnreadChat && (
               <span
                 aria-label="New chat messages"
-                className="absolute right-2.5 top-1 h-2 w-2 rounded-full bg-foreground"
+                className="absolute right-2 top-1 h-2 w-2 rounded-full bg-foreground"
               />
             )}
           </span>
@@ -805,18 +804,50 @@ export function AppShell({ profile, children }: AppShellProps) {
           </span>
         </NavLink>
 
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          aria-label="Open more workspace tools"
-          aria-expanded={mobileMenuOpen}
-          className="flex min-h-[60px] min-w-[56px] flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        <NavLink
+          href="/account"
+          aria-current={isAccountActive ? "page" : undefined}
+          className="flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="flex h-7 w-12 items-center justify-center rounded-full">
-            <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span
+            className={cn(
+              "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
+              isAccountActive && "bg-surface-hover"
+            )}
+          >
+            {profile.signedAvatarUrl ? (
+              <StorageImage
+                src={profile.signedAvatarUrl}
+                alt={displayName}
+                width={24}
+                height={24}
+                sizes="24px"
+                className={cn(
+                  "h-6 w-6 rounded-full object-cover ring-1",
+                  isAccountActive ? "ring-accent-indigo" : "ring-border"
+                )}
+              />
+            ) : (
+              <span
+                className={cn(
+                  "flex h-6 w-6 items-center justify-center rounded-full bg-surface-elevated text-[10px] font-semibold text-foreground ring-1",
+                  isAccountActive ? "ring-accent-indigo" : "ring-border"
+                )}
+              >
+                {getInitials(profile.full_name, profile.email)}
+              </span>
+            )}
           </span>
-          <span>More</span>
-        </button>
+          <span
+            className={
+              isAccountActive
+                ? "font-medium text-foreground"
+                : "text-muted-foreground"
+            }
+          >
+            Profile
+          </span>
+        </NavLink>
       </nav>
 
       <CommandPalette

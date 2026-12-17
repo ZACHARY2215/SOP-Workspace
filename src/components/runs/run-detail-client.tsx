@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Loader2,
   Lock,
@@ -109,6 +110,28 @@ export function RunDetailClient({
     toast.success("Step note saved");
   };
 
+  const handleCopySummary = async () => {
+    const lines = [
+      `# ${initialRun.runLabel}`,
+      `Procedure: ${initialRun.sopTitleSnapshot} (v${initialRun.sopVersion})`,
+      `Status: ${isLocked ? `Completed & Signed by ${signoffDisplay ?? initialRun.starterName}` : `${doneCount} / ${totalCount} steps complete`}`,
+      "",
+      ...steps.map((s, idx) => {
+        const mark = s.isCompleted ? "[x]" : "[ ]";
+        const noteText = (notesDraft[s.id] ?? s.note ?? "").trim();
+        return noteText
+          ? `- ${mark} Step ${idx + 1}: ${s.stepTitleSnapshot} — ${noteText}`
+          : `- ${mark} Step ${idx + 1}: ${s.stepTitleSnapshot}`;
+      }),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      toast.success("Copied run summary");
+    } catch {
+      toast.error("Unable to access clipboard.");
+    }
+  };
+
   const handleSignOff = (event: React.FormEvent) => {
     event.preventDefault();
     startCompleteTransition(async () => {
@@ -153,18 +176,31 @@ export function RunDetailClient({
       </div>
 
       <header className="space-y-4 rounded-xl bg-surface p-5 ring-1 ring-border/70">
-        <div className="flex flex-wrap items-center gap-2">
-          {isLocked ? (
-            <span className="inline-flex items-center gap-1 rounded bg-[var(--emerald-badge-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald-badge-text)]">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Completed &amp; Signed Off</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isLocked ? (
+              <span className="inline-flex items-center gap-1 rounded bg-[var(--emerald-badge-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald-badge-text)]">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Completed &amp; Signed Off</span>
+              </span>
+            ) : (
+              <Badge variant="indigo">In Progress</Badge>
+            )}
+            <span className="font-mono text-xs text-muted-foreground">
+              SOP v{initialRun.sopVersion}
             </span>
-          ) : (
-            <Badge variant="indigo">In Progress</Badge>
-          )}
-          <span className="font-mono text-xs text-muted-foreground">
-            SOP v{initialRun.sopVersion}
-          </span>
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleCopySummary()}
+            className="h-8 px-2.5 text-xs"
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Copy Summary</span>
+          </Button>
         </div>
 
         <div className="space-y-1">
@@ -294,44 +330,95 @@ export function RunDetailClient({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Input
-                  value={notesDraft[step.id] ?? ""}
-                  disabled={isLocked}
-                  maxLength={500}
-                  onChange={(e) =>
-                    setNotesDraft((prev) => ({
-                      ...prev,
-                      [step.id]: e.target.value,
-                    }))
-                  }
-                  placeholder={
-                    isLocked
-                      ? "No step note recorded."
-                      : "Optional execution note (ticket #, observation, variance)..."
-                  }
-                  className="h-8 flex-1 text-xs"
-                />
-                {!isLocked && noteChanged && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isSavingNote}
-                    className="h-8 px-2.5 text-xs"
-                    onClick={() => handleSaveNote(step.id)}
-                  >
-                    {isSavingNote ? (
-                      <Loader2
-                        className="h-3 w-3 animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Save className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    <span>Save note</span>
-                  </Button>
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={notesDraft[step.id] ?? ""}
+                    disabled={isLocked}
+                    maxLength={500}
+                    onChange={(e) =>
+                      setNotesDraft((prev) => ({
+                        ...prev,
+                        [step.id]: e.target.value,
+                      }))
+                    }
+                    placeholder={
+                      isLocked
+                        ? "No step note recorded."
+                        : "Optional execution note or proof URL (https://...)..."
+                    }
+                    className="h-9 min-w-0 flex-1 text-xs"
+                  />
+                  {!isLocked && noteChanged && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isSavingNote}
+                      className="h-9 px-3 text-xs"
+                      onClick={() => handleSaveNote(step.id)}
+                    >
+                      {isSavingNote ? (
+                        <Loader2
+                          className="h-3 w-3 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Save className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      <span>Save note</span>
+                    </Button>
+                  )}
+                </div>
+
+                {!isLocked && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      "Screenshot verified",
+                      "Proof URL attached: https://",
+                      "Blocked — flagged for review",
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() =>
+                          setNotesDraft((prev) => {
+                            const existing = (prev[step.id] ?? "").trim();
+                            return {
+                              ...prev,
+                              [step.id]: existing
+                                ? `${existing} · ${preset}`
+                                : preset,
+                            };
+                          })
+                        }
+                        className="rounded-md bg-surface-elevated px-2 py-1 text-[11px] font-medium text-muted-foreground ring-1 ring-inset ring-border/70 transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                      >
+                        + {preset.replace(": https://", "")}
+                      </button>
+                    ))}
+                  </div>
                 )}
+
+                {(() => {
+                  const urlMatch = (step.note ?? "").match(
+                    /https?:\/\/[^\s<>"')]+/i
+                  );
+                  if (!urlMatch) return null;
+                  return (
+                    <div>
+                      <a
+                        href={urlMatch[0]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[var(--indigo-badge-bg)] px-2.5 py-1 text-xs font-medium text-[var(--indigo-badge-text)] ring-1 ring-inset ring-[var(--indigo-badge-border)] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <span>Open proof link</span>
+                      </a>
+                    </div>
+                  );
+                })()}
               </div>
             </li>
           );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -71,6 +71,30 @@ export function GuidedWorkflowView({
   const activeStep = !isQuizStage ? sop.steps[stageIndex] : null;
   const stepNum = stageIndex + 1;
   const isCompleted = activeStep ? completedIds.includes(activeStep.id) : false;
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (event.key === "ArrowLeft") {
+        setStageIndex((prev) => Math.max(0, prev - 1));
+      } else if (event.key === "ArrowRight") {
+        setStageIndex((prev) => Math.min(totalStages - 1, prev + 1));
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [totalStages]);
 
   const handleCompleteAndNext = () => {
     if (activeStep && !isCompleted) {

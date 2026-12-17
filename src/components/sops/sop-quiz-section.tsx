@@ -367,7 +367,54 @@ export function SopQuizSection({
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile stacked quiz cards (zero horizontal scroll) */}
+          <div className="space-y-2 sm:hidden">
+            {quizSummary.map((row) => {
+              const needsCoaching = row.attempts_count >= 3;
+              return (
+                <div
+                  key={row.user_id}
+                  className="rounded-lg bg-surface-elevated/60 p-3 ring-1 ring-inset ring-border/70 space-y-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-foreground">
+                      {row.entered_name}
+                    </span>
+                    {row.passed ? (
+                      <span className="inline-flex shrink-0 items-center rounded bg-[var(--emerald-badge-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--emerald-badge-text)]">
+                        Passed
+                      </span>
+                    ) : (
+                      <span className="inline-flex shrink-0 items-center rounded bg-[var(--destructive-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--destructive-text)]">
+                        In progress
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    <span className="tabular-nums">
+                      Score: {row.best_score}/{row.total_questions}
+                    </span>
+                    <span className="tabular-nums">
+                      {row.attempts_count} attempts
+                    </span>
+                    {needsCoaching && (
+                      <span className="inline-flex items-center gap-1 rounded bg-[var(--draft-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--draft-text)]">
+                        <AlertTriangle
+                          className="h-3 w-3"
+                          aria-hidden="true"
+                        />
+                        <span>Needs follow-up</span>
+                      </span>
+                    )}
+                    <span>{formatRelativeDate(row.last_attempt_at)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop quiz summary table */}
+          <div className="hidden sm:block">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">

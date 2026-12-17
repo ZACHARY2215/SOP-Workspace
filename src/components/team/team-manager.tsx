@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   Copy,
+  Download,
   Link2,
   Loader2,
   MailCheck,
@@ -47,6 +48,7 @@ import {
   ROLE_META,
 } from "@/lib/auth/permissions";
 import { useErrorShake } from "@/lib/hooks/use-shake";
+import { downloadCsv } from "@/lib/utils/csv";
 import type { UserRole } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 import {
@@ -879,7 +881,7 @@ export function TeamManager({
       {/* CEO Security Audit Log */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Activity
                 className="h-4 w-4 text-accent-indigo"
@@ -887,9 +889,34 @@ export function TeamManager({
               />
               <CardTitle className="text-base">Security audit log</CardTitle>
             </div>
-            <Badge variant="muted" className="tabular-nums">
-              Latest {auditLogs.length}
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Badge variant="muted" className="tabular-nums">
+                Latest {auditLogs.length}
+              </Badge>
+              {auditLogs.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    downloadCsv(
+                      "team-audit-log",
+                      ["Timestamp", "Action", "Actor", "Summary"],
+                      auditLogs.map((entry) => [
+                        entry.created_at,
+                        entry.action,
+                        entry.actor_name,
+                        entry.summary,
+                      ])
+                    );
+                    toast.success("Exported audit log CSV");
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Export CSV</span>
+                </Button>
+              )}
+            </div>
           </div>
           <CardDescription>
             Immutable workspace activity visible only to the CEO.

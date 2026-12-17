@@ -1,9 +1,17 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Maximize2, Sparkles, X } from "lucide-react";
 
 interface GuideIllustrationProps {
   featureId: string;
   title: string;
   caption?: string;
+  badge?: string;
+  steps?: readonly string[];
+  tips?: readonly string[];
+  onHighlightChange?: (active: boolean) => void;
 }
 
 function DiagramCanvas({
@@ -342,14 +350,7 @@ function renderDiagramBody(featureId: string) {
     case "sop-reader":
       return (
         <>
-          {/* Slim sticky breadcrumb */}
-          <rect
-            x="1"
-            y="1"
-            width="358"
-            height="24"
-            fill="var(--surface)"
-          />
+          <rect x="1" y="1" width="358" height="24" fill="var(--surface)" />
           <line
             x1="1"
             y1="25"
@@ -384,7 +385,6 @@ function renderDiagramBody(featureId: string) {
             fill="var(--accent-indigo)"
           />
 
-          {/* Title row & ••• action group */}
           <rect
             x="14"
             y="36"
@@ -451,7 +451,6 @@ function renderDiagramBody(featureId: string) {
             •••
           </text>
 
-          {/* Mode tabs */}
           <rect
             x="14"
             y="58"
@@ -502,7 +501,6 @@ function renderDiagramBody(featureId: string) {
             Video
           </text>
 
-          {/* Step preview frame with purple spotlight box */}
           <rect
             x="14"
             y="88"
@@ -520,7 +518,6 @@ function renderDiagramBody(featureId: string) {
             rx="6"
             fill="var(--surface-elevated)"
           />
-          {/* Spotlight target inside visual */}
           <rect
             x="136"
             y="112"
@@ -565,7 +562,6 @@ function renderDiagramBody(featureId: string) {
     case "sop-builder":
       return (
         <>
-          {/* Builder top bar */}
           <rect
             x="14"
             y="12"
@@ -623,7 +619,6 @@ function renderDiagramBody(featureId: string) {
             Publish
           </text>
 
-          {/* 16:9 Screenshot Stage + Auto-Spotlight */}
           <rect
             x="14"
             y="48"
@@ -700,7 +695,6 @@ function renderDiagramBody(featureId: string) {
             ✦ Auto-Spotlight
           </text>
 
-          {/* Rich Text Editor + Toolbar */}
           <rect
             x="14"
             y="130"
@@ -806,7 +800,6 @@ function renderDiagramBody(featureId: string) {
             3 / 4 done
           </text>
 
-          {/* Progress Track */}
           <rect
             x="28"
             y="44"
@@ -824,12 +817,11 @@ function renderDiagramBody(featureId: string) {
             fill="var(--accent-indigo)"
           />
 
-          {/* Checklist rows */}
           {[
             { y: 60, done: true, label: "Verify account email & profile", ts: "09:12" },
             { y: 90, done: true, label: "Configure 2FA hardware key", ts: "09:15" },
-            { y: 120, done: true, label: "Join #ops-daily Slack room", ts: "09:18" },
-            { y: 150, done: false, label: "Run first Reddit warm-up check", ts: "Next" },
+            { y: 120, done: true, label: "Join #ops-daily chat room", ts: "09:18" },
+            { y: 150, done: false, label: "Attach proof link & finish", ts: "Next" },
           ].map((row, idx) => (
             <g key={idx}>
               <rect
@@ -887,7 +879,6 @@ function renderDiagramBody(featureId: string) {
     case "training-tracks":
       return (
         <>
-          {/* Vertical track rail */}
           <line
             x1="34"
             y1="32"
@@ -1057,7 +1048,6 @@ function renderDiagramBody(featureId: string) {
             Alex Rivera
           </text>
 
-          {/* Messages pane */}
           <rect
             x="114"
             y="14"
@@ -1202,7 +1192,6 @@ function renderDiagramBody(featureId: string) {
             </g>
           ))}
 
-          {/* Approval queue list */}
           <rect
             x="14"
             y="78"
@@ -1220,7 +1209,7 @@ function renderDiagramBody(featureId: string) {
             fontWeight="600"
             fill="var(--foreground)"
           >
-            Worker Proposals &amp; Quiz Struggles
+            Proposals, Quiz Struggles &amp; CSV Export
           </text>
           <rect
             x="26"
@@ -1478,7 +1467,7 @@ function renderDiagramBody(featureId: string) {
             fontFamily="var(--font-mono)"
             fill="var(--muted-foreground)"
           >
-            Audit Log · Role updated · Gmail SMTP Invite Sent
+            Audit Log · Export CSV · Gmail SMTP Invites
           </text>
         </>
       );
@@ -1487,7 +1476,6 @@ function renderDiagramBody(featureId: string) {
     default:
       return (
         <>
-          {/* Underlying workspace card */}
           <rect
             x="14"
             y="16"
@@ -1552,7 +1540,6 @@ function renderDiagramBody(featureId: string) {
             fill="var(--rt-hl-indigo)"
           />
 
-          {/* Floating Custom Context Menu */}
           <rect
             x="174"
             y="22"
@@ -1646,17 +1633,177 @@ export function GuideIllustration({
   featureId,
   title,
   caption,
+  badge,
+  steps,
+  tips,
+  onHighlightChange,
 }: GuideIllustrationProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setExpanded(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [expanded]);
+
+  const closeExpanded = () => {
+    setExpanded(false);
+    triggerRef.current?.focus();
+  };
+
   return (
-    <figure className="space-y-2 rounded-lg bg-surface-elevated/60 p-2.5 ring-1 ring-inset ring-border">
-      <DiagramCanvas title={title}>
-        {renderDiagramBody(featureId)}
-      </DiagramCanvas>
-      {caption && (
-        <figcaption className="px-0.5 text-[11px] leading-snug text-muted-foreground">
-          {caption}
-        </figcaption>
-      )}
-    </figure>
+    <>
+      <figure className="space-y-2 rounded-lg bg-surface-elevated/60 p-2.5 ring-1 ring-inset ring-border">
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setExpanded(true)}
+          onMouseEnter={() => onHighlightChange?.(true)}
+          onMouseLeave={() => onHighlightChange?.(false)}
+          onFocus={() => onHighlightChange?.(true)}
+          onBlur={() => onHighlightChange?.(false)}
+          aria-label={`Expand ${title} diagram and instructions`}
+          className="group relative block w-full overflow-hidden rounded-md ring-1 ring-transparent transition-[box-shadow,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:ring-accent-indigo/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] cursor-pointer"
+        >
+          <DiagramCanvas title={title}>
+            {renderDiagramBody(featureId)}
+          </DiagramCanvas>
+
+          <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-surface/95 px-2 py-1 text-[11px] font-medium text-foreground ring-1 ring-border-strong shadow-sm transition-opacity duration-150 sm:opacity-85 sm:group-hover:opacity-100">
+            <Maximize2
+              className="h-3 w-3 text-accent-indigo"
+              aria-hidden="true"
+            />
+            <span>Expand</span>
+          </span>
+        </button>
+
+        {caption && (
+          <figcaption className="px-0.5 text-[11px] leading-snug text-muted-foreground">
+            {caption}
+          </figcaption>
+        )}
+      </figure>
+
+      {mounted &&
+        expanded &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${title} — Expanded Visual Guide`}
+            className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-6"
+          >
+            {/* Dimmed backdrop */}
+            <div
+              aria-hidden="true"
+              onClick={closeExpanded}
+              className="animate-fade-in-scrim fixed inset-0 bg-black/80"
+            />
+
+            <div className="animate-context-menu-in relative z-10 flex max-h-[90svh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-surface text-foreground shadow-[0_24px_64px_var(--shadow-color-strong)] ring-1 ring-border-strong">
+              <div className="flex items-center justify-between gap-3 border-b border-border/80 bg-surface-elevated/70 px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="truncate text-sm font-semibold text-foreground sm:text-base">
+                    {title}
+                  </h3>
+                  {badge && (
+                    <span className="shrink-0 rounded bg-[var(--indigo-badge-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--indigo-badge-text)] ring-1 ring-inset ring-[var(--indigo-badge-border)]">
+                      {badge}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeExpanded}
+                  aria-label="Close expanded diagram"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto p-4 sm:p-6 space-y-5">
+                {/* Large Retina Visual Diagram */}
+                <div className="space-y-2 rounded-lg bg-surface-elevated/60 p-3 ring-1 ring-inset ring-border sm:p-4">
+                  <DiagramCanvas title={title}>
+                    {renderDiagramBody(featureId)}
+                  </DiagramCanvas>
+                  {caption && (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {caption}
+                    </p>
+                  )}
+                </div>
+
+                {/* Instructions Directly Below the Image */}
+                {steps && steps.length > 0 && (
+                  <div className="space-y-2.5">
+                    <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                      Step-by-step instructions
+                    </p>
+                    <ol className="space-y-2.5">
+                      {steps.map((stepText, idx) => (
+                        <li
+                          key={idx}
+                          className="flex max-w-[65ch] items-start gap-2.5 text-sm leading-relaxed text-[var(--foreground-body)]"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--indigo-badge-bg)] font-mono text-[11px] font-semibold tabular-nums text-[var(--indigo-badge-text)]">
+                            {idx + 1}
+                          </span>
+                          <span>{stepText}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {tips && tips.length > 0 && (
+                  <div className="rounded-md bg-surface-elevated/70 p-3.5 ring-1 ring-inset ring-border/70 space-y-1.5">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <Sparkles
+                        className="h-3.5 w-3.5 text-accent-indigo"
+                        aria-hidden="true"
+                      />
+                      <span>Tips</span>
+                    </p>
+                    <ul className="space-y-1">
+                      {tips.map((tip, idx) => (
+                        <li
+                          key={idx}
+                          className="max-w-[65ch] text-xs leading-relaxed text-muted-foreground"
+                        >
+                          • {tip}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
